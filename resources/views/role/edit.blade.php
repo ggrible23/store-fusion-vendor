@@ -161,6 +161,15 @@
                                                                                             <label class="control-label2" for="order_manage">{{ trans('lang.allow_to_manage') }}</label>
                                                                                         </td>
                                                                                     </tr>
+
+                                                                                    <!-- 15. Manage Procurement (ERP Supply Chain) -->
+                                                                                    <tr>
+                                                                                        <td><strong>{{ trans('lang.manage_procurement') }}</strong></td>
+                                                                                        <td>
+                                                                                            <input type="checkbox" class="permission" id="procurement_manage" data-title="Manage Procurement" data-action="isActive">
+                                                                                            <label class="control-label2" for="procurement_manage">{{trans('lang.allow_to_manage')}}</label>
+                                                                                        </td>
+                                                                                    </tr>
                         
                                                                                 </tbody>
                                                                             </table>

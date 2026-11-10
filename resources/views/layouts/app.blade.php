@@ -1336,6 +1336,27 @@
                                 <span class="hide-menu">{{ trans('lang.coupon_plural') }}</span>
                             </a>
                         </li>`;
+                        // newLi += `<li><a class="has-arrow waves-effect waves-dark" href="#"
+                        //         data-toggle="collapse" data-target="#procurementDropdown">
+                        //         <i class="mdi mdi-truck-delivery"></i>
+                        //         <span class="hide-menu">{{ trans('lang.procurement') }}</span>
+                        //     </a>
+                        //     <ul id="procurementDropdown" aria-expanded="false" class="collapse">
+                        //         <li><a href="{!! url('procurement') !!}">{{ trans('lang.procurement_overview') }}</a></li>
+                        //         <li><a href="{!! url('procurement/suppliers') !!}">{{ trans('lang.suppliers') }}</a></li>
+                        //         <li><a href="{!! url('procurement/orders') !!}">{{ trans('lang.purchase_orders') }}</a></li>
+                        //         <li><a href="{!! url('procurement/requests') !!}">{{ trans('lang.procurement_requests') }}</a></li>
+                        //         <li><a href="{!! url('procurement/quotations') !!}">{{ trans('lang.quotations') }}</a></li>
+                        //         <li><a href="{!! url('procurement/receipts') !!}">{{ trans('lang.stock_receipts') }}</a></li>
+                        //         <li><a href="{!! url('procurement/reports') !!}">{{ trans('lang.procurement_reports') }}</a></li>
+                        //     </ul>
+                        // </li>`;
+                        newLi += `<li>
+                            <a class="waves-effect waves-dark" href="{!! url('messages') !!}" aria-expanded="false">
+                                <i class="mdi mdi-message-text"></i>
+                                <span class="hide-menu">{{ trans('lang.chat_inbox') }}</span>
+                            </a>
+                        </li>`;
                         if (enableAdvertisement) {
                             newLi += `<li><a class="has-arrow waves-effect waves-dark" href="#"
                         data-toggle="collapse" data-target="#adsDropdown">
@@ -1476,6 +1497,25 @@
                                             </a>
                                         </li>`;
                                         break;
+
+                                    case "Manage Procurement":
+                                        menuHtml = `
+                                        <li><a class="has-arrow waves-effect waves-dark" href="#"
+                                            data-toggle="collapse" data-target="#procurementDropdown">
+                                            <i class="mdi mdi-truck-delivery"></i>
+                                            <span class="hide-menu">{{ trans('lang.procurement') }}</span>
+                                        </a>
+                                            <ul id="procurementDropdown" aria-expanded="false" class="collapse">
+                                                <li><a href="{!! url('procurement') !!}">{{ trans('lang.procurement_overview') }}</a></li>
+                                                <li><a href="{!! url('procurement/suppliers') !!}">{{ trans('lang.suppliers') }}</a></li>
+                                                <li><a href="{!! url('procurement/orders') !!}">{{ trans('lang.purchase_orders') }}</a></li>
+                                                <li><a href="{!! url('procurement/requests') !!}">{{ trans('lang.procurement_requests') }}</a></li>
+                                                <li><a href="{!! url('procurement/quotations') !!}">{{ trans('lang.quotations') }}</a></li>
+                                                <li><a href="{!! url('procurement/receipts') !!}">{{ trans('lang.stock_receipts') }}</a></li>
+                                                <li><a href="{!! url('procurement/reports') !!}">{{ trans('lang.procurement_reports') }}</a></li>
+                                            </ul>
+                                        </li>`;
+                                        break;
                                     case "Special Discounts":                                               
                                         break;
 
@@ -1546,6 +1586,13 @@
                                 </li>`
                             }
 
+                            // Customer chats: any store staff may reply — not permission-gated.
+                            newLi += `<li>
+                                <a class="waves-effect waves-dark" href="{!! url('messages') !!}" aria-expanded="false">
+                                    <i class="mdi mdi-message-text"></i>
+                                    <span class="hide-menu">{{ trans('lang.chat_inbox') }}</span>
+                                </a>
+                            </li>`;
                             $('#sidebarnav').append(newLi);
                             setActiveMenu();
                         })

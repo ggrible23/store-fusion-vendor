@@ -8,8 +8,14 @@
                 <h3 class="mb-1">{{ trans('lang.my_stores') }}</h3>
                 <p class="mb-0 text-muted">{{ trans('lang.restaurant_edit_desc') }}</p>
             </div>
-            <div class="d-flex">
-                <a href="{!! route('stores.create') !!}" class="btn ec-btn-brand mr-2">
+            <div class="d-flex align-items-center flex-wrap">
+                <span class="badge badge-light border mr-2 px-3 py-2" id="storeCountChip" style="display:none;font-size:13px;font-weight:500;">
+                    <i class="mdi mdi-store-outline"></i> <span id="storeCountText"></span>
+                </span>
+                <span class="text-muted mr-2" id="storeLimitNote" style="display:none;font-size:13px;">
+                    <i class="mdi mdi-information-outline"></i> <span id="storeLimitNoteText"></span>
+                </span>
+                <a href="{!! route('stores.create') !!}" id="createStoreBtn" class="btn ec-btn-brand mr-2">
                     <i class="mdi mdi-plus"></i> {{ trans('lang.create_store') }}
                 </a>
                 <a href="{!! route('dashboard') !!}" class="btn ec-btn-ghost">
@@ -40,7 +46,7 @@
                     <p class="mb-2"><i class="mdi mdi-storefront-outline text-muted" style="font-size:3rem;"></i></p>
                     <p class="mb-1 font-weight-bold">{{ trans('lang.no_stores_yet') }}</p>
                     <p class="mb-3 text-muted">{{ trans('lang.create_your_first_store') }}</p>
-                    <a href="{!! route('stores.create') !!}" class="btn ec-btn-brand">
+                    <a href="{!! route('stores.create') !!}" id="createStoreBtnEmpty" class="btn ec-btn-brand">
                         <i class="mdi mdi-plus"></i> {{ trans('lang.create_store') }}
                     </a>
                 </div>
@@ -62,6 +68,68 @@
     var empVendorId = "{{ $empVendorId }}";
     var editStoreBase = "{{ route('stores.edit') }}";
     var placeholderImage = '';
+    var storeLimit = 1;          // Admin-configured max (settings/store_settings)
+    var loadedStoreCount = null; // stores currently known to this page
+
+    function fetchStoreLimit(authorId) {
+        var globalFallback = function() {
+            return database.collection('settings').doc('store_settings').get().then(function(snap) {
+                var v = snap.exists ? parseInt(snap.data().max_stores_per_vendor, 10) : NaN;
+                return (isFinite(v) && v >= 1) ? v : 1;
+            }).catch(function() {
+                return 1;
+            });
+        };
+        if (!authorId) {
+            return globalFallback().then(function(v) { storeLimit = v; return v; });
+        }
+        // Per-vendor override (Admin → Vendor Profile → Stores) first,
+        // then the global fallback, then the default of 1.
+        return database.collection('users').doc(authorId).get().then(function(snap) {
+            var v = snap.exists ? parseInt(snap.data().maxStoresAllowed, 10) : NaN;
+            return (isFinite(v) && v >= 1) ? v : null;
+        }).catch(function() {
+            return null;
+        }).then(function(perVendor) {
+            if (perVendor !== null) {
+                return perVendor;
+            }
+            return globalFallback();
+        }).then(function(v) {
+            storeLimit = v;
+            return v;
+        });
+    }
+
+    function limitText(template, current) {
+        return String(template).replace('{current}', current).replace('{max}', storeLimit);
+    }
+
+    function applyLimitUi(current) {
+        $('#storeCountChip').show();
+        $('#storeCountText').text(limitText("{{ trans('lang.stores_count_of') }}", current));
+        var atLimit = current >= storeLimit;
+        $('#createStoreBtn, #createStoreBtnEmpty').toggleClass('d-none', atLimit);
+        $('#storeLimitNote').toggle(atLimit);
+        if (atLimit) {
+            $('#storeLimitNoteText').text(limitText("{{ trans('lang.store_limit_reached') }}", current));
+        }
+    }
+
+    // After a delete: if the account's primary store pointer referenced the
+    // removed store, repoint it at a remaining store (or clear it) so the
+    // rest of the panel never scopes to a deleted document.
+    function repairPrimaryStorePointer(ownerAuthor, deletedId, replacementId) {
+        if (!ownerAuthor) { return; }
+        var userRef = database.collection('users').doc(ownerAuthor);
+        userRef.get().then(function(u) {
+            if (u.exists && u.data().vendorID === deletedId) {
+                return userRef.update({ 'vendorID': replacementId || '' });
+            }
+        }).catch(function(err) {
+            console.error('ERR repair primary store pointer', err);
+        });
+    }
 
     $(function() {
         database.collection('settings').doc('placeHolderImage').get().then(function(s) {
@@ -85,7 +153,11 @@
                 $('#storesEmpty').show();
                 return;
             }
-            database.collection('vendors').where('author', '==', authorId).get().then(function(snapshots) {
+            Promise.all([
+                database.collection('vendors').where('author', '==', authorId).get(),
+                fetchStoreLimit(authorId)
+            ]).then(function(results) {
+                var snapshots = results[0];
                 $('#storesLoading').hide();
                 var stores = [];
                 snapshots.docs.forEach(function(doc) {
@@ -107,6 +179,8 @@
                     return (a.title || '').localeCompare(b.title || '');
                 });
 
+                loadedStoreCount = stores.length;
+                applyLimitUi(stores.length);
                 if (!stores.length) {
                     $('#storesEmpty').show();
                     return;
@@ -154,7 +228,7 @@
                 '<span class="badge badge-warning">{{ trans('lang.stores_map_empty') }}</span>';
 
             var card = '' +
-                '<div class="col-md-6 col-xl-4 mb-3" id="store-card-' + store.id + '">' +
+                '<div class="col-md-12 mb-3" id="store-card-' + store.id + '">' +
                     '<div class="card h-100 ec-card">' +
                         '<div class="card-body">' +
                             '<div class="d-flex align-items-start mb-2">' +
@@ -163,7 +237,7 @@
                                 '</div>' +
                                 '<div class="flex-grow-1 min-width-0">' +
                                     '<h5 class="mb-1 text-truncate">' + escapeHtml(store.title) + '</h5>' +
-                                    '<p class="mb-1 text-muted text-truncate"><i class="mdi mdi-map-marker-outline"></i> ' + escapeHtml(store.location || '—') + '</p>' +
+                                    '<p class="mb-1 text-muted"><i class="mdi mdi-map-marker-outline"></i> ' + escapeHtml(store.location || '—') + '</p>' +
                                     '<div>' + statusBadge + '</div>' +
                                 '</div>' +
                             '</div>' +
@@ -238,8 +312,9 @@
             if (!result.isConfirmed) {
                 return;
             }
-            var authorPromise = resolveOwnerAuthor();
-            authorPromise.then(function(authorId) {
+            var ownerAuthor = null;
+            resolveOwnerAuthor().then(function(authorId) {
+                ownerAuthor = authorId;
                 return database.collection('vendors').doc(id).get().then(function(s) {
                     if (!s.exists || !authorId || s.data().author !== authorId) {
                         throw new Error('not owner');
@@ -249,9 +324,16 @@
             }).then(function() {
                 $('#store-card-' + id).remove();
                 toastr.success("{{ trans('lang.store_deleted') }}");
-                if (!$('#storesGrid .col-md-12').length) {
+                var remaining = $('#storesGrid [id^="store-card-"]').map(function() {
+                    return this.id.replace('store-card-', '');
+                }).get();
+                loadedStoreCount = remaining.length;
+                applyLimitUi(remaining.length);
+                if (!remaining.length) {
                     $('#storesGrid').hide();
                     $('#storesEmpty').show();
+                } else {
+                    repairPrimaryStorePointer(ownerAuthor, id, remaining[0]);
                 }
             }).catch(function(err) {
                 console.error('ERR delete', err);

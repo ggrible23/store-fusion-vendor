@@ -194,6 +194,70 @@ class FirestoreHelper
         return $documents;
     }
 
+    /**
+     * Query a collection and return each document with its id.
+     * Returns [ ['id' => 'docId', 'data' => [...]], ... ] — unlike
+     * queryCollection() the Firestore document id is preserved, which callers
+     * need when the id IS the foreign key (e.g. vendors/{id}).
+     */
+    public static function queryCollectionWithIds($collection, $field, $op, $value)
+    {
+        $firestoreValue = self::getFirestoreValue($value);
+        $projectId = env('FIREBASE_PROJECT_ID');
+
+        $mappedOp = match ($op) {
+            '==' => 'EQUAL',
+            '>'  => 'GREATER_THAN',
+            '>=' => 'GREATER_THAN_OR_EQUAL',
+            '<'  => 'LESS_THAN',
+            '<=' => 'LESS_THAN_OR_EQUAL',
+            '!=' => 'NOT_EQUAL',
+            'array-contains' => 'ARRAY_CONTAINS',
+            default => strtoupper($op),
+        };
+
+        $url = self::baseUrl() . ":runQuery";
+
+        $query = [
+            'parent' => "projects/".$projectId."/databases/(default)/documents",
+            'structuredQuery' => [
+                'from' => [['collectionId' => $collection]],
+                'where' => [
+                    'fieldFilter' => [
+                        'field' => ['fieldPath' => $field],
+                        'op' => $mappedOp,
+                        'value' => $firestoreValue,
+                    ],
+                ],
+                'limit' => 1,
+            ],
+        ];
+
+        $response = Http::post($url, $query);
+
+        if (!$response->successful()) {
+            logger()->error('Firestore query failed', [
+                'url' => $url,
+                'query' => $query,
+                'response' => $response->json(),
+            ]);
+            return [];
+        }
+
+        $documents = [];
+        foreach ($response->json() as $doc) {
+            if (isset($doc['document']['fields'])) {
+                $name = $doc['document']['name'] ?? '';
+                $documents[] = [
+                    'id' => $name !== '' ? substr($name, strrpos($name, '/') + 1) : null,
+                    'data' => self::decodeFields($doc['document']['fields']),
+                ];
+            }
+        }
+
+        return $documents;
+    }
+
     /** Set document from clean array */
     public static function setDocument($path, array $data)
     {

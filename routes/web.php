@@ -92,6 +92,9 @@ Route::middleware(['check.subscription'])->group(function () {
     Route::get('/stores', [App\Http\Controllers\UserController::class, 'stores'])->name('stores');
     Route::get('/stores/create', [App\Http\Controllers\UserController::class, 'storeCreate'])->name('stores.create');
     Route::get('/stores/edit', [App\Http\Controllers\UserController::class, 'storeEdit'])->name('stores.edit');
+    // Multi-store: the server reserves the slot (Admin store limit, per-author
+    // lock) and creates the skeleton document the create form then fills in.
+    Route::post('/stores', [App\Http\Controllers\StoreController::class, 'store'])->name('stores.store');
     Route::get('/foods', [App\Http\Controllers\FoodController::class, 'index'])->name('foods');
     Route::get('/foods/edit/{id}', [App\Http\Controllers\FoodController::class, 'edit'])->name('foods.edit');
     Route::get('/foods/create', [App\Http\Controllers\FoodController::class, 'create'])->name('foods.create');
@@ -147,7 +150,78 @@ Route::middleware(['check.subscription'])->group(function () {
     Route::get('employees', [App\Http\Controllers\EmployeeController::class, 'index'])->name('employee.index');
     Route::get('employee/create', [App\Http\Controllers\EmployeeController::class, 'create'])->name('employees.create');
     Route::get('employee/edit/{id}', [App\Http\Controllers\EmployeeController::class, 'edit'])->name('employees.edit');
-    
+
+    /*
+    |--------------------------------------------------------------------------
+    | ERP Supply Chain & Procurement
+    |--------------------------------------------------------------------------
+    | Controllers add the `auth` + `procurement.access` middleware themselves
+    | (same convention as the other feature controllers), which resolves the
+    | current vendor store and enforces the "Manage Procurement" permission.
+    */
+    Route::name('procurement.')->prefix('procurement')->group(function () {
+        Route::get('/', [App\Http\Controllers\Procurement\DashboardController::class, 'index'])->name('dashboard');
+        Route::get('reports', [App\Http\Controllers\Procurement\DashboardController::class, 'reports'])->name('reports');
+
+        // Suppliers
+        Route::get('suppliers', [App\Http\Controllers\Procurement\SupplierController::class, 'index'])->name('suppliers.index');
+        Route::get('suppliers/create', [App\Http\Controllers\Procurement\SupplierController::class, 'create'])->name('suppliers.create');
+        Route::post('suppliers', [App\Http\Controllers\Procurement\SupplierController::class, 'store'])->name('suppliers.store');
+        Route::get('suppliers/{id}/edit', [App\Http\Controllers\Procurement\SupplierController::class, 'edit'])->name('suppliers.edit');
+        Route::put('suppliers/{id}', [App\Http\Controllers\Procurement\SupplierController::class, 'update'])->name('suppliers.update');
+        Route::delete('suppliers/{id}', [App\Http\Controllers\Procurement\SupplierController::class, 'destroy'])->name('suppliers.destroy');
+
+        // Purchase orders
+        Route::get('orders', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'index'])->name('orders.index');
+        Route::get('orders/create', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'create'])->name('orders.create');
+        Route::post('orders', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'store'])->name('orders.store');
+        Route::get('orders/{id}', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'show'])->name('orders.show');
+        Route::get('orders/{id}/edit', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'edit'])->name('orders.edit');
+        Route::put('orders/{id}', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'update'])->name('orders.update');
+        Route::patch('orders/{id}/status', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'status'])->name('orders.status');
+        Route::delete('orders/{id}', [App\Http\Controllers\Procurement\PurchaseOrderController::class, 'destroy'])->name('orders.destroy');
+
+        // Procurement requests
+        Route::get('requests', [App\Http\Controllers\Procurement\ProcurementRequestController::class, 'index'])->name('requests.index');
+        Route::get('requests/create', [App\Http\Controllers\Procurement\ProcurementRequestController::class, 'create'])->name('requests.create');
+        Route::post('requests', [App\Http\Controllers\Procurement\ProcurementRequestController::class, 'store'])->name('requests.store');
+        Route::patch('requests/{id}/status', [App\Http\Controllers\Procurement\ProcurementRequestController::class, 'status'])->name('requests.status');
+        Route::delete('requests/{id}', [App\Http\Controllers\Procurement\ProcurementRequestController::class, 'destroy'])->name('requests.destroy');
+
+        // Supplier quotations
+        Route::get('quotations', [App\Http\Controllers\Procurement\QuotationController::class, 'index'])->name('quotations.index');
+        Route::get('quotations/create', [App\Http\Controllers\Procurement\QuotationController::class, 'create'])->name('quotations.create');
+        Route::post('quotations', [App\Http\Controllers\Procurement\QuotationController::class, 'store'])->name('quotations.store');
+        Route::get('quotations/{id}', [App\Http\Controllers\Procurement\QuotationController::class, 'show'])->name('quotations.show');
+        Route::patch('quotations/{id}/status', [App\Http\Controllers\Procurement\QuotationController::class, 'status'])->name('quotations.status');
+        Route::get('quotations/{id}/convert', [App\Http\Controllers\Procurement\QuotationController::class, 'convert'])->name('quotations.convert');
+        Route::delete('quotations/{id}', [App\Http\Controllers\Procurement\QuotationController::class, 'destroy'])->name('quotations.destroy');
+
+        // Inventory receiving
+        Route::get('receipts', [App\Http\Controllers\Procurement\ReceivingController::class, 'index'])->name('receipts.index');
+        Route::post('receipts', [App\Http\Controllers\Procurement\ReceivingController::class, 'store'])->name('receipts.store');
+        Route::get('receipts/{id}', [App\Http\Controllers\Procurement\ReceivingController::class, 'show'])->name('receipts.show');
+        Route::post('receipts/{id}/sync-stock', [App\Http\Controllers\Procurement\ReceivingController::class, 'syncStock'])->name('receipts.sync');
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Customer ↔ vendor chat (shared chat tables live in the Website Panel DB)
+    |--------------------------------------------------------------------------
+    | The controller adds `auth` itself (project convention); every conversation
+    | lookup is additionally scoped to the current vendor store. Note the
+    | `data/conversations` route is declared before `{id}` so it never gets
+    | swallowed by the parameterised GET.
+    */
+    Route::name('messages.')->prefix('messages')->group(function () {
+        Route::get('/', [App\Http\Controllers\MessagesController::class, 'index'])->name('index');
+        Route::get('data/conversations', [App\Http\Controllers\MessagesController::class, 'conversations'])->name('conversations');
+        Route::get('{id}', [App\Http\Controllers\MessagesController::class, 'show'])->name('show');
+        Route::get('{id}/messages', [App\Http\Controllers\MessagesController::class, 'messages'])->name('messages');
+        Route::post('{id}/messages', [App\Http\Controllers\MessagesController::class, 'send'])->middleware('throttle:30,1')->name('send');
+        Route::post('{id}/read', [App\Http\Controllers\MessagesController::class, 'markRead'])->name('read');
+    });
+
 });
 
 Route::middleware(['auth'])->group(function () {

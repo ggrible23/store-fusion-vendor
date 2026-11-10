@@ -1,0 +1,241 @@
+/* =====================================================================
+ * ERP Supply Chain & Procurement — surgical additions on the ec-* theme.
+ * Only what the procurement screens need; everything else (cards, KPI
+ * tiles, badges, action icons, filters) comes from css/style.css.
+ * Accent: --admin-panel-color (set by the layout), neutrals from the
+ * theme's grey ramp.
+ * ===================================================================== */
+
+/* ── Page chrome ─────────────────────────────────────────────────────── */
+
+.ec-actions-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ec-actions-bar .btn { height: 40px; }
+
+/* Icon actions rendered as <button> (delete / remove) must drop the
+   native button chrome the .ec-act rule does not cover. */
+button.ec-act {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+/* Status / filter count chips above a list table */
+.ec-status-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.ec-status-chips .ec-chip { text-decoration: none; }
+.ec-status-chips .ec-chip .ec-chip-count {
+    background: rgba(12, 17, 28, .08);
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.ec-status-chips .ec-chip.is-active .ec-chip-count {
+    background: rgba(255, 255, 255, .25);
+    color: #fff;
+}
+
+/* ── KPI values (money rows sit tighter than counts) ─────────────────── */
+.ec-kpi .ec-kpi-value.ec-kpi-money { font-size: 22px; letter-spacing: -.4px; }
+
+/* ── Definition list used by detail / status-history cards ───────────── */
+.ec-meta-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.ec-meta-list li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 9px 0;
+    border-bottom: 1px dashed #f0f2f7;
+    font-size: 14px;
+}
+.ec-meta-list li:last-child { border-bottom: none; padding-bottom: 0; }
+.ec-meta-list li:first-child { padding-top: 0; }
+.ec-meta-list .ec-meta-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #6b7280;
+    white-space: nowrap;
+}
+.ec-meta-list .ec-meta-value {
+    font-weight: 600;
+    color: #0C111C;
+    text-align: right;
+    word-break: break-word;
+}
+
+/* ── Line-items editor (purchase orders + quotations) ────────────────── */
+.ec-li-row td { vertical-align: middle; padding: 8px 6px !important; }
+.ec-li-row .ec-li-name { min-width: 220px; }
+.ec-li-row .ec-li-num { width: 118px; }
+.ec-li-row .ec-li-num .form-control { text-align: right; }
+.ec-li-row .ec-li-total {
+    font-weight: 700;
+    color: #0C111C;
+    white-space: nowrap;
+    min-width: 96px;
+}
+.ec-li-row .ec-li-actions { width: 54px; }
+.ec-li-row .ec-li-remove { width: 32px; height: 32px; font-size: 18px; }
+
+.ec-items-table thead th {
+    background: #fafbfd;
+    color: #4b5563;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+}
+.ec-items-table .form-control-sm { border-radius: 8px; }
+
+/* Totals bar — right-aligned stack under the line-items table */
+.ec-totals-bar {
+    margin-left: auto;
+    margin-top: 14px;
+    width: 100%;
+    max-width: 360px;
+    background: #f9fafc;
+    border: 1px solid #eef1f6;
+    border-radius: 12px;
+    padding: 10px 16px;
+}
+.ec-totals-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 7px 0;
+    font-size: 14px;
+    color: #6b7280;
+}
+.ec-totals-row + .ec-totals-row { border-top: 1px dashed #e8ecf3; }
+.ec-totals-row span { font-weight: 600; }
+.ec-totals-row strong { color: #0C111C; font-weight: 700; }
+.ec-totals-row .form-control { max-width: 130px; text-align: right; }
+.ec-totals-row.ec-totals-grand {
+    border-top: 1px solid #e2e6ef;
+    font-size: 16px;
+    color: #0C111C;
+    font-weight: 800;
+    padding-top: 10px;
+}
+.ec-totals-row.ec-totals-grand strong {
+    color: var(--admin-panel-color);
+    font-size: 18px;
+}
+
+/* ── Receive-stock modal ─────────────────────────────────────────────── */
+.ec-receive-table { margin-bottom: 0; }
+.ec-receive-table thead th {
+    background: #fafbfd;
+    color: #4b5563;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.ec-receive-table td { vertical-align: middle; }
+.ec-receive-table .ec-receive-qty { width: 140px; }
+.ec-receive-table .ec-receive-qty .form-control { text-align: right; }
+#receiveModal .modal-content { border-radius: 16px; border: 0; }
+#receiveModal .modal-title { font-size: 16px; font-weight: 700; color: #0C111C; }
+#receiveModal .error_top {
+    max-width: 100%;
+    margin: 0 0 12px;
+}
+
+/* ── Laravel pagination ───────────────────────────────────────────────
+   The app ships the default Tailwind paginator markup without any
+   Tailwind CSS, so the utility classes (hidden / flex / sm:*) are inert:
+   hide the duplicated mobile "Previous/Next" row, show the full row, and
+   give the real page controls the ec-* pill treatment. The inline-flex
+   wrapper around the links stays chrome-free, the SVG arrows are sized
+   (their `w-5 h-5` classes do nothing here), and a bootstrap
+   <ul.pagination> renders untouched (bootstrap.min.css themes it). */
+.ec-pagination { margin-top: 14px; }
+.ec-pagination nav[role="navigation"] {
+    display: flex;
+    justify-content: flex-end;
+}
+.ec-pagination nav[role="navigation"] > div:first-child { display: none !important; }
+.ec-pagination nav[role="navigation"] > div.hidden {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    width: 100%;
+}
+.ec-pagination nav[role="navigation"] > div.hidden > div:first-child { display: block; }
+.ec-pagination nav[role="navigation"] > div.hidden > div:first-child p {
+    margin: 0;
+    color: #8a90a6;
+    font-size: 13px;
+}
+.ec-pagination nav[role="navigation"] > div.hidden > div:last-child { display: flex; }
+.ec-pagination nav[role="navigation"] > div.hidden > div:last-child > span {
+    display: inline-flex;
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+}
+.ec-pagination nav[role="navigation"] a,
+.ec-pagination nav[role="navigation"] span[aria-disabled] > span,
+.ec-pagination nav[role="navigation"] span[aria-current="page"] > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid #e2e6ef;
+    border-radius: 8px;
+    background: #fff;
+    color: #3b4060;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.ec-pagination nav[role="navigation"] a:hover {
+    border-color: rgba(var(--admin-panel-rgb, 132, 74, 239), .35);
+    color: var(--admin-panel-color);
+    background: rgba(var(--admin-panel-rgb, 132, 74, 239), .06);
+}
+.ec-pagination nav[role="navigation"] span[aria-current="page"] > span {
+    background: var(--admin-panel-color);
+    border-color: var(--admin-panel-color);
+    color: #fff;
+}
+.ec-pagination nav[role="navigation"] span[aria-disabled] > span {
+    color: #b6bcc9;
+    cursor: not-allowed;
+}
+.ec-pagination nav[role="navigation"] svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* ── Small screens ───────────────────────────────────────────────────── */
+@media (max-width: 576px) {
+    .ec-li-row .ec-li-name { min-width: 160px; }
+    .ec-totals-bar { max-width: 100%; }
+}

@@ -871,7 +871,7 @@
                                 database.collection('vendor_products').doc(id).update({
                                     'name': name,
                                     'price': price,
-                                    'quantity': parseInt(item_quantity),
+                                    'quantity': parseInt(quantity),
                                     'disPrice': discount,
                                     'vendorIDs': editStoreIds,
                             'categoryID': category,

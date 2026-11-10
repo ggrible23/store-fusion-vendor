@@ -725,6 +725,16 @@
         };
         var id = '';
         var subscriptionData = null;
+        // ── Async-load state for the store form ───────────────────────────────
+        // The Update handler must not write fields whose load hasn't finished:
+        // doing so stores the pre-load defaults ('' / null / []) over the store's
+        // real values (working hours, photos, filters, subscription, commission),
+        // which is the "editing wipes the store's other info" bug. James Store's
+        // workingHours were all emptied this way.
+        var storeFormReady = !storeId || storeId === 'new'; // create has no load to wait for
+        var commissionReady = false;
+        var ownerDocReady = false;
+        var pendingZoneId = ''; // saved zone id, re-applied once the options exist
         var restaurantOwnerPhoto = '';
         var placeholderImage = '';
         var workingHours = [];
@@ -816,17 +826,23 @@
         var commissionData = '';
         database.collection('settings').doc("AdminCommission").get().then(async function(snapshots) {
             commissionData = snapshots.data();
+            commissionReady = !!commissionData;
         })
 
         var vendorexist = false;
         var vendorId = '';
         function resolveVendorScope() {
+            // The page MODE decides, never the other way around: on the CREATE
+            // page (storeId === 'new') no existing store may be resolved —
+            // otherwise the save handler takes the edit path and overwrites it.
+            var isCreate = !storeId || storeId === 'new';
             if (authRole === 'vendor') {
-                if (storeId && storeId !== 'new') {
+                if (!isCreate) {
                     database.collection('vendors').doc(storeId).get().then(function(vendorSnapshots) {
                         var vendorData = vendorSnapshots.exists ? vendorSnapshots.data() : '';
                         if (vendorData && vendorData.author && vendorData.author === vendorUserId) {
-                            vendorId = vendorData.id;
+                            // The URL's document id — the exact record this page edits.
+                            vendorId = storeId;
                             $('#working-hour-div').removeClass('d-none');
                             vendorexist = true;
                         } else {
@@ -837,19 +853,38 @@
                     });
                 }
             } else {
-                database.collection('vendors').where('id', "==", empVendorId).get().then(async function(vendorSnapshots) {
-                    var vendorData = vendorSnapshots && vendorSnapshots.docs && vendorSnapshots.docs.length > 0 && vendorSnapshots.docs[0].data() ? vendorSnapshots.docs[0].data() : '';
-                    if (vendorData) {
-                        vendorId = vendorData.id;
-                        const perm = await getEmployeePermissionForTitle(vendorUserId, "Working Hours");                  
-                        if (perm && perm.isActive) {
-                            $('#working-hour-div').removeClass('d-none');
-                        } else{
-                            $('#working-hour-div').addClass('d-none');
-                        }  
-                        vendorexist = true;
+                // Employees: the working-hours permission toggle applies on every
+                // page, but a store is only ever resolved for the EDIT page.
+                getEmployeePermissionForTitle(vendorUserId, "Working Hours").then(function(perm) {
+                    if (perm && perm.isActive) {
+                        $('#working-hour-div').removeClass('d-none');
+                    } else {
+                        $('#working-hour-div').addClass('d-none');
                     }
-                }) 
+                });
+                if (isCreate) {
+                    return;
+                }
+                // Edit: load the REQUESTED store, but only when it belongs to
+                // the employee's own vendor (data isolation).
+                database.collection('vendors').where('id', "==", empVendorId).get().then(function(assignedSnapshots) {
+                    var assigned = assignedSnapshots && assignedSnapshots.docs && assignedSnapshots.docs.length > 0 && assignedSnapshots.docs[0].data() ? assignedSnapshots.docs[0].data() : '';
+                    if (!assigned || !assigned.author) {
+                        $("#noPermissionMsg").show();
+                        return;
+                    }
+                    database.collection('vendors').doc(storeId).get().then(function(targetSnapshots) {
+                        var target = targetSnapshots.exists ? targetSnapshots.data() : '';
+                        if (target && target.author === assigned.author) {
+                            vendorId = storeId;
+                            vendorexist = true;
+                        } else {
+                            $("#noPermissionMsg").show();
+                        }
+                    }).catch(function() {
+                        $("#noPermissionMsg").show();
+                    });
+                });
             }
         }
         resolveVendorScope();
@@ -888,6 +923,12 @@
                     .attr("data-area", JSON.stringify(area))
                     .text(data.name));
             })
+            // The store load may have preselected the saved zone BEFORE these
+            // options existed (a no-op .val() on an empty select) — re-apply
+            // it now that the list is complete.
+            if (pendingZoneId) {
+                $('#zone').val(pendingZoneId);
+            }
         });
 
         database.collection('vendor_categories').get().then(async function(snapshots) {
@@ -903,13 +944,15 @@
         });
 
         ref_deliverycharge.get().then(async function(snapshots_charge) {
-            var deliveryChargeSettings = snapshots_charge.data();
+            var deliveryChargeSettings = snapshots_charge.data() || {};
             try {
                 if (deliveryChargeSettings.vendor_can_modify) {
-                    $("#delivery_charges_per_km").val(deliveryChargeSettings.delivery_charges_per_km);
-                    $("#minimum_delivery_charges").val(deliveryChargeSettings.minimum_delivery_charges);
-                    $("#minimum_delivery_charges_within_km").val(deliveryChargeSettings.minimum_delivery_charges_within_km);
+                    // Admin allows the store to edit: show the values and unlock.
+                    $("#delivery_charges_per_km").val(deliveryChargeSettings.delivery_charges_per_km).prop('disabled', false);
+                    $("#minimum_delivery_charges").val(deliveryChargeSettings.minimum_delivery_charges).prop('disabled', false);
+                    $("#minimum_delivery_charges_within_km").val(deliveryChargeSettings.minimum_delivery_charges_within_km).prop('disabled', false);
                 } else {
+                    // Not configured / not allowed: show what exists, locked.
                     $("#delivery_charges_per_km").val(deliveryChargeSettings.delivery_charges_per_km);
                     $("#minimum_delivery_charges").val(deliveryChargeSettings.minimum_delivery_charges);
                     $("#minimum_delivery_charges_within_km").val(deliveryChargeSettings.minimum_delivery_charges_within_km);
@@ -917,7 +960,13 @@
                     $("#minimum_delivery_charges").prop('disabled', true);
                     $("#minimum_delivery_charges_within_km").prop('disabled', true);
                 }
-            } catch (error) {}
+            } catch (error) {
+                console.error('Delivery charge settings could not be applied', error);
+            }
+        }).catch(function (error) {
+            // Fail closed: without the admin flag we cannot allow editing.
+            console.error('Delivery charge settings could not be loaded', error);
+            $("#delivery_charges_per_km, #minimum_delivery_charges, #minimum_delivery_charges_within_km").prop('disabled', true);
         });
         document.addEventListener("DOMContentLoaded", async function() {    
             if (authRole === 'employee') {               
@@ -974,11 +1023,18 @@
                     subscriptionData = user.subscription_plan;
                     subscriptionData.subscriptionExpiryDate = user.subscriptionExpiryDate;
                 }
+                ownerDocReady = true;
 
             });
         });
         getVendorId(vendorUserId).then(data => {
             if (!data || data == '' || data == false) {
+                if (storeId && storeId !== 'new') {
+                    // Edit mode without access to ?store= : disable Save so the
+                    // handler can never fall through into creating a new store.
+                    $('#noPermissionMsg').show();
+                    $('.save_restaurant_btn').prop('disabled', true);
+                }
                 return;
             }
             vendorId = data;
@@ -1020,12 +1076,20 @@
                             return;
                         }
                         if (restaurant.hasOwnProperty('zoneId') && restaurant.zoneId != '') {
-                            $("#zone").val(restaurant.zoneId);
+                            pendingZoneId = restaurant.zoneId;
+                            $("#zone").val(pendingZoneId);
                         }
                         $(".restaurant_name").val(restaurant.title);
                         $(".restaurant_address").val(restaurant.location);
                         $(".restaurant_latitude").val(restaurant.latitude);
                         $(".restaurant_longitude").val(restaurant.longitude);
+                        // The map is created at DOMContentLoaded — BEFORE this
+                        // async load fills the coordinates — so the pin was
+                        // never placed and the view stayed at world zoom.
+                        // Re-sync now that the stored location is known
+                        // (initStoreLocationMap is idempotent: it creates the
+                        // map if missing, otherwise re-centres + places the pin).
+                        initStoreLocationMap();
                         $(".restaurant_description").val(restaurant.description);
                         if (restaurant.photo != '' && restaurant.photo != null) {
                             restaurantPhoto = restaurant.photo;
@@ -1112,9 +1176,9 @@
                             $("#minimum_delivery_charges_within_km").val(restaurant.DeliveryCharge.minimum_delivery_charges_within_km);
                         }
                         ref_deliverycharge.get().then(async function(snapshots_charge) {
-                            var deliveryChargeSettings = snapshots_charge.data();
+                            var deliveryChargeSettings = snapshots_charge.data() || {};
                             try {
-                                if (deliveryChargeSettings.vendor_can_modify == false) {
+                                if (!deliveryChargeSettings.vendor_can_modify) {
                                     $("#delivery_charges_per_km").val(deliveryChargeSettings.delivery_charges_per_km);
                                     $("#minimum_delivery_charges").val(deliveryChargeSettings.minimum_delivery_charges);
                                     $("#minimum_delivery_charges_within_km").val(deliveryChargeSettings.minimum_delivery_charges_within_km);
@@ -1282,6 +1346,9 @@
                         $('.special_offer_div').css('display', 'block');
                     }
 
+                    // The form is fully loaded (visible fields, photos, filters,
+                    // categories, hours seed) — only now may Update run.
+                    storeFormReady = true;
                     jQuery("#data-table_processing").hide();
                 })
                 async function getRestaurantStory(restaurantId) {
@@ -1300,35 +1367,151 @@
             })
         });
 
-        function checkLocationInZone(area, address_lng, address_lat) {
-            var vertices_x = [];
-            var vertices_y = [];
-            for (j = 0; j < area.length; j++) {
-                var geopoint = area[j];
-                vertices_x.push(geopoint.longitude);
-                vertices_y.push(geopoint.latitude);
-            }
-            var points_polygon = (vertices_x.length) - 1;
-            if (is_in_polygon(points_polygon, vertices_x, vertices_y, address_lng, address_lat)) {
-                return true;
-            } else {
+        // Zone containment for the selected zone: prefer the detected GeoJSON city
+        // boundary (`geometry`, Polygon/MultiPolygon) and fall back to the legacy
+        // hand-drawn `area` ring for zones created before the revamp.
+        var zoneCheckError = '';   // '' | 'not-found' | 'outside' | 'error'
+        async function checkLocationInZone(zoneId, address_lng, address_lat) {
+            zoneCheckError = '';
+            try {
+                var snapshot = await database.collection('zone').doc(zoneId).get();
+                if (!snapshot.exists) {
+                    zoneCheckError = 'not-found';
+                    console.warn('Zone check: zone document not found for id', zoneId);
+                    return false;
+                }
+                var inside = is_location_in_zone(snapshot.data(), address_lng, address_lat);
+                zoneCheckError = inside ? '' : 'outside';
+                return inside;
+            } catch (error) {
+                console.error('Zone lookup failed:', error);
+                zoneCheckError = 'error';
                 return false;
             }
         }
 
-        function is_in_polygon($points_polygon, $vertices_x, $vertices_y, $longitude_x, $latitude_y) {
-            $i = $j = $c = $point = 0;
-            for ($i = 0, $j = $points_polygon; $i < $points_polygon; $j = $i++) {
-                $point = $i;
-                if ($point == $points_polygon)
-                    $point = 0;
-                if ((($vertices_y[$point] > $latitude_y != ($vertices_y[$j] > $latitude_y)) && ($longitude_x < ($vertices_x[$j] - $vertices_x[$point]) * ($latitude_y - $vertices_y[$point]) / ($vertices_y[$j] - $vertices_y[$point]) + $vertices_x[$point])))
-                    $c = !$c;
+        // The generic "not in zone" message never said WHERE the point was or
+        // WHICH zone it failed against — spell both out (and distinguish a zone
+        // that no longer exists) so the admin can act on it directly.
+        function buildZoneCheckMessage(latitude, longitude) {
+            var zoneName = $('#zone option:selected').text() || '';
+            if (zoneCheckError === 'not-found') {
+                return "{{ trans('lang.zone_not_found_for_store', ['zone' => '__ZONE__']) }}".replace('__ZONE__', zoneName);
             }
-            return $c;
+            if (zoneCheckError === 'error') {
+                return "{{ trans('lang.zone_check_failed') }}";
+            }
+            return "{{ trans('lang.invalid_location_zone_details', ['latitude' => '__LAT__', 'longitude' => '__LNG__', 'zone' => '__ZONE__']) }}"
+                .replace('__LAT__', latitude)
+                .replace('__LNG__', longitude)
+                .replace('__ZONE__', zoneName);
+        }
+
+        function is_location_in_zone(zone, longitude_x, latitude_y) {
+            // Firestore rejects nested arrays, so GeoJSON is stored as a JSON string.
+            var geometry = zone.geometry;
+            if (typeof geometry === 'string') {
+                try { geometry = JSON.parse(geometry); } catch (e) { geometry = null; }
+            }
+            if (geometry && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')) {
+                return geojson_in_polygon(geometry, longitude_x, latitude_y);
+            }
+            if (zone.area && zone.area.length) {
+                var vertices_x = [];
+                var vertices_y = [];
+                for (var j = 0; j < zone.area.length; j++) {
+                    vertices_x.push(zone.area[j].longitude);
+                    vertices_y.push(zone.area[j].latitude);
+                }
+                return !!is_in_polygon((vertices_x.length) - 1, vertices_x, vertices_y, longitude_x, latitude_y);
+            }
+            return false;
+        }
+
+        function geojson_in_polygon(geometry, longitude_x, latitude_y) {
+            function ring_contains(ring) {
+                var inside = false;
+                for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                    var xi = ring[i][0], yi = ring[i][1];
+                    var xj = ring[j][0], yj = ring[j][1];
+                    if (((yi > latitude_y) !== (yj > latitude_y))
+                            && (longitude_x < (xj - xi) * (latitude_y - yi) / (yj - yi) + xi)) {
+                        inside = !inside;
+                    }
+                }
+                return inside;
+            }
+            function polygon_contains(rings) {
+                if (!rings.length || !ring_contains(rings[0])) return false;
+                for (var h = 1; h < rings.length; h++) {   // holes (e.g. enclaves) are outside
+                    if (ring_contains(rings[h])) return false;
+                }
+                return true;
+            }
+            if (geometry.type === 'Polygon') {
+                return polygon_contains(geometry.coordinates);
+            }
+            if (geometry.type === 'MultiPolygon') {
+                for (var p = 0; p < geometry.coordinates.length; p++) {
+                    if (polygon_contains(geometry.coordinates[p])) return true;
+                }
+            }
+            return false;
+        }
+
+        function is_in_polygon($points_polygon, $vertices_x, $vertices_y, $longitude_x, $latitude_y) {
+            // Ray casting across every edge of the implicitly closed ring,
+            // including the last→first edge. The previous loop stopped one edge
+            // short ($i < $points_polygon), flipping parity near that edge.
+            var c = false;
+            for (var i = 0, j = $points_polygon; i <= $points_polygon; j = i++) {
+                var xi = $vertices_x[i], yi = $vertices_y[i];
+                var xj = $vertices_x[j], yj = $vertices_y[j];
+                if ((yi > $latitude_y) !== (yj > $latitude_y)
+                        && $longitude_x < (xj - xi) * ($latitude_y - yi) / (yj - yi) + xi) {
+                    c = !c;
+                }
+            }
+            return c;
+        }
+        // CREATE: the server enforces the Admin-configured store limit under a
+        // per-author lock and creates the skeleton document; the form then
+        // fills the full payload exactly as before. Resolves to null on error
+        // (message already rendered) so the caller can abort the save.
+        function reserveStoreOnServer() {
+            return new Promise(function(resolve) {
+                $.ajax({
+                    type: 'POST',
+                    url: "{{ route('stores.store') }}",
+                    headers: {
+                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                        'Accept': 'application/json'
+                    },
+                    success: function(resp) {
+                        resolve(resp && resp.store_id ? resp.store_id : null);
+                    },
+                    error: function(xhr) {
+                        var r = xhr.responseJSON || {};
+                        var msg = r.message || "{{ trans('lang.store_create_failed') }}";
+                        $(".error_top").show().html("").append($('<p></p>').text(msg));
+                        window.scrollTo(0, 0);
+                        resolve(null);
+                    }
+                });
+            });
         }
         $(".save_restaurant_btn").click(async function() {
             if (userVerificationEnable) {
+                // Never save a form whose store data hasn't finished loading —
+                // the payload would write empty workingHours / photos / filters
+                // / subscription over the stored values.
+                if (!storeFormReady) {
+                    $(".error_top").show();
+                    $(".error_top").html("");
+                    $(".error_top").append($("<p></p>").text("{{ trans('lang.store_data_still_loading') }}"));
+                    window.scrollTo(0, 0);
+                    return;
+                }
                 var restaurantname = $(".restaurant_name").val();
                 var cuisines = $("#restaurant_cuisines").val();
                 var categoryTitle = $("#restaurant_cuisines option:selected").map(function() {
@@ -1344,10 +1527,9 @@
                 var enable_self_delivery = $("#enable_self_delivery").is(':checked');
                 var packagingCharge = $('#packagingCharge').val();
                 var zoneId = $('#zone option:selected').val();
-                var zoneArea = $('#zone option:selected').data('area');
                 var isInZone = false;
-                if (zoneId && zoneArea) {
-                    isInZone = checkLocationInZone(zoneArea, longitude, latitude);
+                if (zoneId) {
+                    isInZone = await checkLocationInZone(zoneId, longitude, latitude);
                 }
                 if ($("#is_open").is(':checked')) {
                     reststatus = true;
@@ -1523,7 +1705,7 @@
                 } else if (isInZone == false) {
                     $(".error_top").show();
                     $(".error_top").html("");
-                    $(".error_top").append("<p>{{ trans('lang.invalid_location_zone') }}</p>");
+                    $(".error_top").append($("<p></p>").text(buildZoneCheckMessage(latitude, longitude)));
                     window.scrollTo(0, 0);
                 } else if (description == '') {
                     $(".error_top").show();
@@ -1542,21 +1724,28 @@
                         await storeImageData().then(async (IMG) => {
                             await storeGalleryImageData().then(async (GalleryIMG) => {
                                     var restaurant_id = '';
-                                    if (vendorId != '' && vendorId != null) {
+                                    if (storeId && storeId !== 'new') {
+                                        // EDIT: only ever touch the store this page was
+                                        // opened for — never silently create instead.
                                         restaurant_id = vendorId;
+                                        if (!restaurant_id) {
+                                            jQuery("#data-table_processing").hide();
+                                            $(".error_top").show().html("").append(
+                                                $("<p></p>").text("{{ trans('lang.invalid_store_owner') }}"));
+                                            window.scrollTo(0, 0);
+                                            return;
+                                        }
                                     } else {
-                                        restaurant_id = database.collection("tmp").doc().id;
-                                        database.collection('vendors').doc(restaurant_id).set({
-                                            'id': restaurant_id,
-                                            'author': ownerId,
-                                            'reststatus': false,
-                                            'hidephotos': false,
-                                            'createdAt': firebase.firestore.FieldValue.serverTimestamp(),
-                                        }).then(function(result) {}).catch((error) => {
-                                            console.error("Error writing document: ", error);
-                                            $("#field_error").html(error);
-                                        });
+                                        // CREATE: always a brand-new server-generated id, so an
+                                        // existing store can never be selected or overwritten.
+                                        restaurant_id = await reserveStoreOnServer();
+                                        if (!restaurant_id) {
+                                            jQuery("#data-table_processing").hide();
+                                            return;
+                                        }
+                                        id = restaurant_id; // story/media writes target the NEW store
                                     }
+                                    ownerId = ownerId || vendorUserId; // the owner load can lose the race on create
                                     database.collection('users').doc(ownerId).get().then(async function(userSnap) {
                                         if (userSnap.exists) {
                                             var userData = userSnap.data();
@@ -1576,7 +1765,7 @@
                                             'minimum_delivery_charges': minimum_delivery_charges,
                                             'minimum_delivery_charges_within_km': minimum_delivery_charges_within_km
                                         };
-                                        geoFirestore.collection('vendors').doc(restaurant_id).update({
+                                        var vendorUpdate = {
                                             'title': restaurantname,
                                             'description': description,
                                             'latitude': latitude,
@@ -1595,14 +1784,23 @@
                                             'specialDiscountEnable': specialDiscountEnable,
                                             'workingHours': workingHours,
                                             'zoneId': zoneId,
-                                            'adminCommission': commissionData,
-                                            'subscriptionExpiryDate': (subscriptionData != null) ? subscriptionData.subscriptionExpiryDate : null,
-                                            'subscription_plan': (subscriptionData != null) ? subscriptionData : null,
-                                            'subscriptionPlanId': (subscriptionData != null) ? subscriptionData.id : null,
-                                            'subscriptionTotalOrders': (subscriptionData != null) ? subscriptionData.orderLimit : null,
                                             'isSelfDelivery': enable_self_delivery,
                                             'packagingCharge': packagingCharge ? packagingCharge : '0'
-                                        }).then(function(result) {
+                                        };
+                                        // These two loads run async and independently of the
+                                        // form load — only write them once they've actually
+                                        // arrived, otherwise the pre-load defaults ('' / null)
+                                        // would wipe the stored values.
+                                        if (commissionReady) {
+                                            vendorUpdate.adminCommission = commissionData;
+                                        }
+                                        if (ownerDocReady) {
+                                            vendorUpdate.subscriptionExpiryDate = (subscriptionData != null) ? subscriptionData.subscriptionExpiryDate : null;
+                                            vendorUpdate.subscription_plan = (subscriptionData != null) ? subscriptionData : null;
+                                            vendorUpdate.subscriptionPlanId = (subscriptionData != null) ? subscriptionData.id : null;
+                                            vendorUpdate.subscriptionTotalOrders = (subscriptionData != null) ? subscriptionData.orderLimit : null;
+                                        }
+                                        geoFirestore.collection('vendors').doc(restaurant_id).update(vendorUpdate).then(function(result) {
                                             if (resStoryVid.length > 0 || story_thumbnail != '') {
                                                 if (resStoryVid.length > 0 && story_thumbnail == '') {
                                                     jQuery("#data-table_processing").hide();
@@ -1972,16 +2170,35 @@
         }
         async function getVendorId(vendorUser) {
             var vendorId = '';
+            // CREATE must never resolve an existing store — otherwise the save
+            // handler would take the edit path and overwrite it.
+            var isCreate = !storeId || storeId === 'new';
             if (authRole == 'employee') {
+                if (isCreate) {
+                    return false;
+                }
+                // Edit: only the requested store, and only when it belongs to
+                // the employee's own vendor (data isolation).
                 await database.collection('vendors').where('id', "==", empVendorId).get().then(async function(vendorSnapshots) {
-                    var vendorData = vendorSnapshots && vendorSnapshots.docs && vendorSnapshots.docs.length > 0 && vendorSnapshots.docs[0].data() ? vendorSnapshots.docs[0].data() : '';
-                    vendorId = vendorData && vendorData.id ? vendorData.id : false;
+                    var assigned = vendorSnapshots && vendorSnapshots.docs && vendorSnapshots.docs.length > 0 && vendorSnapshots.docs[0].data() ? vendorSnapshots.docs[0].data() : '';
+                    if (!assigned || !assigned.author) {
+                        vendorId = false;
+                        return;
+                    }
+                    await database.collection('vendors').doc(storeId).get().then(function(targetSnapshots) {
+                        var target = targetSnapshots.exists ? targetSnapshots.data() : '';
+                        vendorId = (target && target.author === assigned.author) ? storeId : false;
+                    }).catch(function() {
+                        vendorId = false;
+                    });
                 })
             } else if (storeId && storeId !== 'new') {
                 await database.collection('vendors').doc(storeId).get().then(function(vendorSnapshots) {
                     var vendorData = vendorSnapshots.exists ? vendorSnapshots.data() : '';
                     if (vendorData && vendorData.author === vendorUser) {
-                        vendorId = vendorData.id;
+                        // The URL's document id — the exact record to update
+                        // (never a data field that could point elsewhere).
+                        vendorId = storeId;
                     } else {
                         vendorId = false;
                     }
@@ -2517,6 +2734,10 @@
                 setStoreMarker(lat, lon);
                 storeMap.setView([lat, lon], 15);
             }
+            // Chosen-selects and the rest of the layout can still settle right
+            // after init — a late invalidateSize keeps the tile layer and the
+            // zoom level aligned with the container's real size.
+            setTimeout(function () { if (storeMap) storeMap.invalidateSize(); }, 250);
         }
 
         function setStoreMarker(lat, lon) {

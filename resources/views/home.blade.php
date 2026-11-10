@@ -997,6 +997,8 @@
 
         var storeMap = null;
         var storeMapMarkers = [];
+        var storeMapBounds = null;       // remembered for the size-correct fit
+        var storeMapSingleLatLng = null;
         function ecInitStoreMap() {
             $('#storeMapSection').show();
             $('#storeMapError').hide();
@@ -1048,7 +1050,13 @@
                         maxZoom: 19,
                         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                     }).addTo(storeMap);
+                } else if (storeMapMarkers.length) {
+                    // Re-init: drop the previous run's markers so bounds stay truthful.
+                    storeMapMarkers.forEach(function(m) { storeMap.removeLayer(m); });
+                    storeMapMarkers = [];
                 }
+                storeMapBounds = null;
+                storeMapSingleLatLng = null;
 
                 $('#storeMap').show();
                 setTimeout(function() { if (storeMap) storeMap.invalidateSize(); }, 60);
@@ -1080,10 +1088,16 @@
 
                 if (hasCoords) {
                     if (latLngs.length === 1) {
-                        storeMap.setView(latLngs[0], 15);
+                        storeMapSingleLatLng = latLngs[0];
                     } else {
-                        storeMap.fitBounds(L.latLngBounds(latLngs).pad(0.15), { maxZoom: 15 });
+                        storeMapBounds = L.latLngBounds(latLngs);
                     }
+                    // Leaflet caches the container size from map creation — which
+                    // happened while #storeMap was display:none (0×0). Fitting the
+                    // bounds before invalidateSize() computed the zoom against that
+                    // cached size and left the map in the wrong place. The view is
+                    // applied only once the container has a real size.
+                    ecApplyStoreMapView(0);
                 } else {
                     $('#storeMapNoCoords').show();
                     $('#storeMap').hide();
@@ -1093,6 +1107,28 @@
                 $('#storeMapLoading').hide();
                 $('#storeMapError').show();
             });
+        }
+
+        /**
+         * Apply the remembered store view (single point or all-marker bounds)
+         * once the container measures a real size. invalidateSize() clears
+         * Leaflet's cached 0×0 size; if layout still hasn't settled, retry a
+         * few times instead of fitting against a collapsed container.
+         */
+        function ecApplyStoreMapView(attempt) {
+            if (!storeMap) { return; }
+            storeMap.invalidateSize();
+            var size = storeMap.getSize();
+            if ((!size.x || !size.y) && attempt < 5) {
+                setTimeout(function() { ecApplyStoreMapView(attempt + 1); }, 100);
+                return;
+            }
+            if (storeMapSingleLatLng) {
+                storeMap.setView(storeMapSingleLatLng, 15);
+            } else if (storeMapBounds && storeMapBounds.isValid()) {
+                // Slightly generous padding so edge markers aren't clipped.
+                storeMap.fitBounds(storeMapBounds.pad(0.2), { maxZoom: 15 });
+            }
         }
 
         if (authRole === 'vendor' || empVendorId) {

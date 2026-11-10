@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Models\Procurement;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Supplier extends Model
+{
+    protected $table = 'suppliers';
+
+    protected $fillable = [
+        'vendor_id',
+        'name',
+        'contact_person',
+        'email',
+        'phone',
+        'address',
+        'city',
+        'payment_terms',
+        'notes',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+    ];
+
+    public function purchaseOrders(): HasMany
+    {
+        return $this->hasMany(PurchaseOrder::class);
+    }
+
+    public function quotations(): HasMany
+    {
+        return $this->hasMany(SupplierQuotation::class);
+    }
+
+    public function scopeForVendor($query, string $vendorId)
+    {
+        return $query->where('vendor_id', $vendorId);
+    }
+}
