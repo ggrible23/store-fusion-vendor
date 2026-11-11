@@ -114,45 +114,6 @@ foreach ($countries as $keycountry => $valuecountry) {
             </div>
 
             <div class="card ec-card ec-form-card mb-3">
-                <div class="card-header d-flex align-items-center">
-                    <span class="ec-filter-badge"><i class="mdi mdi-form-select"></i></span>
-                    <h5 class="mb-0 ml-2">{{trans('lang.bankdetails')}}</h5>
-                </div>
-                <div class="card-body">
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label class="ec-form-label">{{trans('lang.bank_name')}}</label>
-                            <div class="ec-fcol">
-                                <input type="text" name="bank_name" class="form-control" id="bankName">
-                            </div>
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="ec-form-label">{{trans('lang.branch_name')}}</label>
-                            <div class="ec-fcol">
-                                <input type="text" name="branch_name" class="form-control" id="branchName">
-                            </div>
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="ec-form-label">{{trans('lang.holer_name')}}</label>
-                            <div class="ec-fcol">
-                                <input type="text" name="holer_name" class="form-control" id="holderName">
-                            </div>
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="ec-form-label">{{trans('lang.account_number')}}</label>
-                            <div class="ec-fcol">
-                                <input type="text" name="account_number" class="form-control" id="accountNumber">
-                            </div>
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="ec-form-label">{{trans('lang.other_information')}}</label>
-                            <div class="ec-fcol">
-                                <input type="text" name="other_information" class="form-control" id="otherDetails">
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="ec-form-actions">
                 <button type="button" class="btn ec-btn-brand save_restaurant_btn">{{trans('lang.save')}}</button>
                 <a href="{!! route('dashboard') !!}" class="btn ec-btn-ghost">{{trans('lang.cancel')}}</a>
