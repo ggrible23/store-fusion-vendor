@@ -8,8 +8,8 @@ class FirestoreHelper
 {
     protected static function baseUrl()
     {
-        $projectId = env('FIREBASE_PROJECT_ID');
-        $projectDb = env('FIREBASE_PROJECT_DB','(default)');
+        $projectId = config('firebase.project_id');
+        $projectDb = config('firebase.project_db');
         return "https://firestore.googleapis.com/v1/projects/{$projectId}/databases/{$projectDb}/documents";
     }
 
@@ -143,7 +143,7 @@ class FirestoreHelper
     {
         // Detect Firestore-compatible value type
         $firestoreValue = self::getFirestoreValue($value);
-        $projectId = env('FIREBASE_PROJECT_ID');
+        $projectId = config('firebase.project_id');
 
         // Firestore operator mapping
         $mappedOp = match ($op) {
@@ -203,7 +203,7 @@ class FirestoreHelper
     public static function queryCollectionWithIds($collection, $field, $op, $value)
     {
         $firestoreValue = self::getFirestoreValue($value);
-        $projectId = env('FIREBASE_PROJECT_ID');
+        $projectId = config('firebase.project_id');
 
         $mappedOp = match ($op) {
             '==' => 'EQUAL',

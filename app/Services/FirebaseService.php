@@ -34,8 +34,8 @@ class FirebaseService
 
     public function __construct()
     {
-        $this->project = (string) env('FIREBASE_PROJECT_ID');
-        $this->db = (string) env('FIREBASE_PROJECT_DB', '(default)');
+        $this->project = (string) config('firebase.project_id');
+        $this->db = (string) config('firebase.project_db');
         $this->base = "https://firestore.googleapis.com/v1/projects/{$this->project}/databases/{$this->db}/documents";
     }
 
@@ -54,7 +54,7 @@ class FirebaseService
     protected function token(): string
     {
         return Cache::remember('fs_rest_token', 3000, function () {
-            $credsPath = base_path(env('FIREBASE_CREDENTIALS', 'storage/app/firebase/credentials.json'));
+            $credsPath = base_path(config('firebase.credentials'));
             $this->ensureCredentials($credsPath);
             try {
                 $creds = new ServiceAccountCredentials('https://www.googleapis.com/auth/datastore', $credsPath);
@@ -83,7 +83,7 @@ class FirebaseService
      */
     public function ensureCredentials(?string $path = null): bool
     {
-        $path = $path ?: base_path(env('FIREBASE_CREDENTIALS', 'storage/app/firebase/credentials.json'));
+        $path = $path ?: base_path(config('firebase.credentials'));
         // A file that exists but is not a usable service account is worse than no
         // file at all: it used to short-circuit provisioning forever. Drop it.
         if (is_file($path)) {
@@ -94,7 +94,7 @@ class FirebaseService
 
         $ok = false;
         try {
-            $apiKey = env('FIREBASE_APIKEY');
+            $apiKey = config('firebase.api_key');
             if ($apiKey && $this->project) {
                 // This panel stores the service-account URL at
                 // settings/notification_setting; foodie-web (where this class came

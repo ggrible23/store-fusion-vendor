@@ -57,7 +57,7 @@ class OrderController extends Controller
             
             if(!empty($access_token) && !empty($fcm_token)){
 
-                $projectId = env('FIREBASE_PROJECT_ID');
+                $projectId = config('firebase.project_id');
                 $url = 'https://fcm.googleapis.com/v1/projects/'.$projectId.'/messages:send';
 
                 $data = [

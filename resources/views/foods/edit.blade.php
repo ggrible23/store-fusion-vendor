@@ -1040,7 +1040,7 @@
             if (photosToDelete.length > 0) {
                 await Promise.all(photosToDelete.map(async (delImage) => {
                     imageBucket = delImage.bucket;
-                    var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                    var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                     if (imageBucket == envBucket) {
                         await delImage.delete().then(() => {
                             console.log("Old file deleted!")
@@ -1137,7 +1137,7 @@
                 await Promise.all(variantImageToDelete.map(async (delImage) => {
                     var delImageUrlRef = await storage.refFromURL(delImage);
                     imageBucket = delImageUrlRef.bucket;
-                    var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                    var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                     if (imageBucket == envBucket) {
                         await delImageUrlRef.delete().then(() => {
                             console.log("Old file deleted!")

@@ -91,7 +91,7 @@
                 if (frontFileOld != "" && front_photo != frontFileOld) {
                     var frontFileOldRef = await storage.refFromURL(frontFileOld);
                     imageBucket = frontFileOldRef.bucket;
-                    var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                    var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                     if (imageBucket == envBucket) {
                         await frontFileOldRef.delete().then(() => {
                             console.log("Old file deleted!")
@@ -114,7 +114,7 @@
                 if (backFileOld != "" && back_photo != backFileOld) {
                     var backFileOldRef = await storage.refFromURL(backFileOld);
                     imageBucket = backFileOldRef.bucket;
-                    var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                    var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                     if (imageBucket == envBucket) {
                         await backFileOldRef.delete().then(() => {
                             console.log("Old file deleted!")

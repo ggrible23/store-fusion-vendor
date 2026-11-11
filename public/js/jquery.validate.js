@@ -1,4 +1,25 @@
 
+// The Firebase web config reaches the browser as hex-encoded cookies set by
+// AppServiceProvider from config/firebase.php (.env FIREBASE_*). When those
+// values are empty the server deletes the cookies, $.decrypt() throws and
+// firebase.initializeApp() never runs - which shows up as the cryptic
+// "No Firebase App '[DEFAULT]' has been created (app-compat/no-app)".
+// Fail fast with the real cause instead.
+(function () {
+    var required = ['XSRF-TOKEN-AK', 'XSRF-TOKEN-AD', 'XSRF-TOKEN-DU', 'XSRF-TOKEN-PI',
+                    'XSRF-TOKEN-SB', 'XSRF-TOKEN-MS', 'XSRF-TOKEN-AI', 'XSRF-TOKEN-MI'];
+    var missing = required.filter(function (name) { return !$.cookie(name); });
+
+    if (missing.length) {
+        var message = 'Store Fusion: Firebase config cookie(s) missing on this browser: '
+            + missing.join(', ')
+            + '. The server sent them empty - fill in the FIREBASE_* values in .env and run '
+            + '"php artisan config:clear" (or "php artisan config:cache" again after editing .env).';
+        console.error(message);
+        throw new Error(message);
+    }
+})();
+
 var firebaseConfig = {
     apiKey: $.decrypt($.cookie('XSRF-TOKEN-AK')),
     authDomain: $.decrypt($.cookie('XSRF-TOKEN-AD')),

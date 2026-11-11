@@ -1150,7 +1150,7 @@
                 // Child path, use ref instead of refFromURL
                 oldImageUrlRef = storageRef.storage.ref(imageUrl);
             }
-            var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+            var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
             var imageBucket = oldImageUrlRef.bucket;
             // Check if the bucket name matches
             if (imageBucket === envBucket) {

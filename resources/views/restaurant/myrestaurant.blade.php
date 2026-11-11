@@ -1917,7 +1917,7 @@
                 story_remove_videos.getMetadata()
                     .then((metadata) => {
                         var storyBucket = story_remove_videos.bucket;
-                        var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                        var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                         if (storyBucket === envBucket) {
                             story_remove_videos.delete().then(() => {
                                 console.log("Old file deleted!");
@@ -1962,7 +1962,7 @@
             var storyImageUrl = (photo_remove && /^https?:\/\/[^ "]+$/.test(photo_remove)) ? firebase.storage().refFromURL(photo_remove) : null;
             if (storyImageUrl) {
                 imageBucket = storyImageUrl.bucket;
-                var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                 if (imageBucket == envBucket) {
                     storyImageUrl.delete().then(() => {
                         alert("{{ trans('lang.story_humbling_image_alert') }}");
@@ -2072,7 +2072,7 @@
                     if (story_thumbnail_oldfile != "" && story_thumbnail != story_thumbnail_oldfile) {
                         var thumbnailOldImageUrlRef = await storage.refFromURL(story_thumbnail_oldfile);
                         imageBucket = thumbnailOldImageUrlRef.bucket;
-                        var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                        var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                         if (imageBucket == envBucket) {
                             await thumbnailOldImageUrlRef.delete().then(() => {
                                 console.log("Old file deleted!")
@@ -2122,7 +2122,7 @@
             if (galleryImageToDelete.length > 0) {
                 await Promise.all(galleryImageToDelete.map(async (delImage) => {
                     imageBucket = delImage.bucket;
-                    var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                    var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                     if (imageBucket == envBucket) {
                         await delImage.delete().then(() => {
                             console.log("Old file deleted!")

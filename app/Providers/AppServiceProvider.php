@@ -5,6 +5,7 @@ namespace App\Providers;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 use App\Helpers\FirestoreHelper;
 use App\Models\VendorUsers;
@@ -18,15 +19,45 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        setcookie('XSRF-TOKEN-AK', bin2hex(env('FIREBASE_APIKEY')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-AD', bin2hex(env('FIREBASE_AUTH_DOMAIN')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-DU', bin2hex(env('FIREBASE_DATABASE_URL')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-PI', bin2hex(env('FIREBASE_PROJECT_ID')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-SB', bin2hex(env('FIREBASE_STORAGE_BUCKET')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-MS', bin2hex(env('FIREBASE_MESSAAGING_SENDER_ID')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-AI', bin2hex(env('FIREBASE_APP_ID')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-MI', bin2hex(env('FIREBASE_MEASUREMENT_ID')), time() + 3600, "/"); 
-        setcookie('XSRF-TOKEN-DB', bin2hex(env('FIREBASE_PROJECT_DB', '(default)')), time() + 3600, "/"); 
+        /*
+         * Firebase web config is handed to the browser as hex-encoded cookies
+         * (read by public/js/jquery.cookie.js + jquery.validate.js).
+         *
+         * IMPORTANT: read via config(), never env(). env() outside config/*.php
+         * returns null as soon as `php artisan config:cache` has been run, and an
+         * empty value makes PHP emit "Set-Cookie: XSRF-TOKEN-AK=deleted", so the
+         * browser never receives the config and firebase.initializeApp() never
+         * runs ("No Firebase App '[DEFAULT]' has been created").
+         */
+        $firebaseCookies = [
+            'XSRF-TOKEN-AK' => 'api_key',
+            'XSRF-TOKEN-AD' => 'auth_domain',
+            'XSRF-TOKEN-DU' => 'database_url',
+            'XSRF-TOKEN-PI' => 'project_id',
+            'XSRF-TOKEN-SB' => 'storage_bucket',
+            'XSRF-TOKEN-MS' => 'messaging_sender_id',
+            'XSRF-TOKEN-AI' => 'app_id',
+            'XSRF-TOKEN-MI' => 'measurement_id',
+            'XSRF-TOKEN-DB' => 'project_db',
+        ];
+
+        foreach ($firebaseCookies as $cookie => $key) {
+            $value = (string) config("firebase.{$key}");
+
+            if ($value === '') {
+                // Surface the real problem instead of letting the panel die with
+                // a cryptic client-side Firebase error later on. Throttled so a
+                // broken deployment cannot flood the log with one line per request.
+                if (! Cache::has('firebase_config_missing_warned')) {
+                    Log::warning("Firebase config value 'firebase.{$key}' is empty - the {$cookie} cookie was not sent to the browser. Check the FIREBASE_* values in .env and refresh the config cache (php artisan config:clear).");
+                    Cache::put('firebase_config_missing_warned', 1, 3600);
+                }
+
+                continue;
+            }
+
+            setcookie($cookie, bin2hex($value), time() + 3600, "/");
+        }
     }
 
     /**

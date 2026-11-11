@@ -369,7 +369,7 @@
                     "uid": driverId
                 }
             };
-            var projectId = '<?php echo env('FIREBASE_PROJECT_ID'); ?>';
+            var projectId = '<?php echo config('firebase.project_id'); ?>';
             jQuery.ajax({
                 url: 'https://us-central1-' + projectId + '.cloudfunctions.net/deleteUser',
                 method: 'POST',

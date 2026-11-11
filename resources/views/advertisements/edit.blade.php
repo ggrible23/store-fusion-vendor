@@ -520,7 +520,7 @@
                     if (oldProfile != "" && oldProfile != null && profilePhoto != oldProfile) {
                         var OldImageUrlRef = await storage.refFromURL(oldProfile);
                         imageBucket = OldImageUrlRef.bucket;
-                        var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                        var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                         if (imageBucket == envBucket) {
                             var checkProfile = await database.collection('advertisements').where('profileImage', '==', oldProfile).get();
                             profileSize = checkProfile.size;
@@ -586,7 +586,7 @@
                     if (oldCover != "" && oldCover != null && coverPhoto != oldCover) {
                         var OldImageUrlRef = await storage.refFromURL(oldCover);
                         imageBucket = OldImageUrlRef.bucket;
-                        var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                        var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                         if (imageBucket == envBucket) {
                             var checkCoverImage = await database.collection('advertisements').where('coverImage', '==', oldCover).get();
                             coverSize = checkCoverImage.size;
@@ -702,7 +702,7 @@
                     if (oldVideo) {
                         try {
                             var OldImageUrlRef = await storage.refFromURL(oldVideo);
-                            var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                            var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                             if (OldImageUrlRef.bucket === envBucket) {
                                 var checkVideo = await database.collection('advertisements').where('video', '==', oldVideo).get();
                                 videoSize = checkVideo.size;

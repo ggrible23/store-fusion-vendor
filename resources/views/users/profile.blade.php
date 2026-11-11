@@ -482,7 +482,7 @@ foreach ($countries as $keycountry => $valuecountry) {
                     if (ownerOldImageFile != "" && ownerphoto != ownerOldImageFile) {
                         var ownerOldImageUrlRef = await storage.refFromURL(ownerOldImageFile);
                         imageBucket = ownerOldImageUrlRef.bucket;
-                        var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                        var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                         if (imageBucket == envBucket) {
                             await ownerOldImageUrlRef.delete().then(() => {
                                 console.log("Old file deleted!")

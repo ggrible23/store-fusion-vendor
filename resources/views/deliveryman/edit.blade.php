@@ -330,7 +330,7 @@
                     if (oldProfile != "" && profilephoto != oldProfile) {
                         var oldImageUrlRef = await storage.refFromURL(oldProfile);
                         imageBucket = oldImageUrlRef.bucket;
-                        var envBucket = "<?php echo env('FIREBASE_STORAGE_BUCKET'); ?>";
+                        var envBucket = "<?php echo config('firebase.storage_bucket'); ?>";
                         if (imageBucket == envBucket) {
                             await oldImageUrlRef.delete().then(() => {
                                 console.log("Old file deleted!")
