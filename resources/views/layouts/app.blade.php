@@ -1336,6 +1336,7 @@
                                 <span class="hide-menu">{{ trans('lang.coupon_plural') }}</span>
                             </a>
                         </li>`;
+                        
                         // newLi += `<li><a class="has-arrow waves-effect waves-dark" href="#"
                         //         data-toggle="collapse" data-target="#procurementDropdown">
                         //         <i class="mdi mdi-truck-delivery"></i>
