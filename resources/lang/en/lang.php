@@ -87,7 +87,7 @@ return [
     'first' => 'First',
     'first_name' => 'First Name',
     'food_plural' => 'Products',
-    'footer_text' => 'My Store. All rights reserved.',
+    'footer_text' => 'Store Fusion. All rights reserved.',
     'general_details' => 'General Details',
     'go' => 'Go',
     'image' => 'Image',
