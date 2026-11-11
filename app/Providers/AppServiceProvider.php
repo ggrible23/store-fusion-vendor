@@ -4,7 +4,6 @@ namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 use App\Helpers\FirestoreHelper;
@@ -46,11 +45,22 @@ class AppServiceProvider extends ServiceProvider
 
             if ($value === '') {
                 // Surface the real problem instead of letting the panel die with
-                // a cryptic client-side Firebase error later on. Throttled so a
-                // broken deployment cannot flood the log with one line per request.
-                if (! Cache::has('firebase_config_missing_warned')) {
-                    Log::warning("Firebase config value 'firebase.{$key}' is empty - the {$cookie} cookie was not sent to the browser. Check the FIREBASE_* values in .env and refresh the config cache (php artisan config:clear).");
-                    Cache::put('firebase_config_missing_warned', 1, 3600);
+                // a cryptic client-side Firebase error later on.
+                //
+                // This runs inside register(), i.e. while providers are still
+                // being registered, so it must NOT resolve container services
+                // (Cache, Mail, ...) - only a per-process static flag is used to
+                // avoid flooding the log (one line per FPM worker / CLI run).
+                static $warned = [];
+
+                if (! isset($warned[$key])) {
+                    $warned[$key] = true;
+
+                    try {
+                        Log::warning("Firebase config value 'firebase.{$key}' is empty - the {$cookie} cookie was not sent to the browser. Check the FIREBASE_* values in .env and refresh the config cache (php artisan config:clear).");
+                    } catch (\Throwable $e) {
+                        // Diagnostics must never break boot.
+                    }
                 }
 
                 continue;
