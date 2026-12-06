@@ -8,7 +8,8 @@
                     <p class="mb-0 text-muted">{{ trans('lang.food_table_text') }}</p>
                 </div>
                 <div class="ec-page-head-actions d-flex align-items-center flex-wrap" style="gap:8px">
-                <a href="{!! route('foods.create') !!}" class="btn ec-head-btn"><i class="mdi mdi-plus"></i> {{ trans('lang.food_create') }}</a>
+                    <a href="{!! route('foods.global') !!}" class="btn ec-btn-ghost"><i class="mdi mdi-plus"></i> {{trans('lang.food_add_global')}}</a>
+                    <a href="{!! route('foods.create') !!}" class="btn ec-head-btn"><i class="mdi mdi-plus"></i> {{ trans('lang.food_create') }}</a>
                 </div>
             </div>
 

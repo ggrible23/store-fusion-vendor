@@ -592,7 +592,7 @@ return [
     'enter_item_quantity_error' => 'Please enter item quantity',
     'enter_title_and_price_error' => 'Please enter Title and Price',
     'fats' => 'Fats',
-    'food_add_global' => 'Import Products from Global Menu',
+    'food_add_global' => 'Import Products',
     'food_add_one' => 'Add Addons',
     'food_create' => 'Create a Product',
     'food_create_desc' => 'Add a menu item and set its price, options and availability.',
