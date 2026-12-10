@@ -236,7 +236,14 @@
         });       
 
         var vendorUserId = "{{ $vendorUserId }}";
-        var vendorId = null;        
+        var vendorId = null;   // primary/active store (legacy single-value reads)
+        var vendorIds = [];      // EVERY store this vendor owns (multi-store)
+        // Declared here, NOT beside getVendorIds() below: that function is
+        // invoked at the top of this script, and `var` only hoists the name —
+        // the `= null` initialiser would not have run yet, so the cache guard
+        // saw `undefined`, passed the `!== null` check and resolved with
+        // `undefined` ("Cannot read properties of undefined (reading 'length')").
+        var cachedVendorIds = null;
         var authRole = "{{ $authRole }}";
         var empVendorId = "{{ $empVendorId }}";
         if(authRole == 'vendor'){
@@ -292,62 +299,65 @@
             }
         });
         
-        getVendorId(vendorUserId).then(data => {
-            
-            vendorId = data;
+        getVendorIds(vendorUserId).then(ids => {
+
+            vendorIds = ids;
+            vendorId = ids.length ? ids[0] : null;
+            var ordersRef = database.collection('restaurant_orders');
+            var productsRef = database.collection('vendor_products');
             
             jQuery("#data-table_processing").show();
             
             $(document).ready(function () {
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds).then(
                     (snapshot) => {
                         jQuery("#order_count").empty();
                         jQuery("#order_count").text(snapshot.docs.length);
                     });
-                database.collection('vendor_products').where('vendorID', "==", vendorId).get().then(
+                queryByVendorIds(productsRef, 'vendorID', vendorIds).then(
                     (snapshot) => {
                         jQuery("#product_count").empty();
                         jQuery("#product_count").text(snapshot.docs.length);
                         setVisitors();
                     });
                 getTotalEarnings();
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Order Placed"]).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.where('status', 'in', ["Order Placed"])).then(
                     (snapshot) => {
                         jQuery("#placed_count").empty();
                         jQuery("#placed_count").text(snapshot.docs.length);
                         scheduleStatusChart();
                     });
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Order Accepted", "Driver Accepted"]).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.where('status', 'in', ["Order Accepted", "Driver Accepted"])).then(
                     (snapshot) => {
                         jQuery("#confirmed_count").empty();
                         jQuery("#confirmed_count").text(snapshot.docs.length);
                         scheduleStatusChart();
                     });
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Order Shipped", "In Transit"]).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.where('status', 'in', ["Order Shipped", "In Transit"])).then(
                     (snapshot) => {
                         jQuery("#shipped_count").empty();
                         jQuery("#shipped_count").text(snapshot.docs.length);
                         scheduleStatusChart();
                     });
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Order Completed"]).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.where('status', 'in', ["Order Completed"])).then(
                     (snapshot) => {
                         jQuery("#completed_count").empty();
                         jQuery("#completed_count").text(snapshot.docs.length);
                         scheduleStatusChart();
                     });
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Order Rejected"]).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.where('status', 'in', ["Order Rejected"])).then(
                     (snapshot) => {
                         jQuery("#canceled_count").empty();
                         jQuery("#canceled_count").text(snapshot.docs.length);
                         scheduleStatusChart();
                     });
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Driver Rejected"]).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.where('status', 'in', ["Driver Rejected"])).then(
                     (snapshot) => {
                         jQuery("#failed_count").empty();
                         jQuery("#failed_count").text(snapshot.docs.length);
                         scheduleStatusChart();
                     });
-                database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Driver Pending"]).get().then(
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.where('status', 'in', ["Driver Pending"])).then(
                     (snapshot) => {
                         jQuery("#pending_count").empty();
                         jQuery("#pending_count").text(snapshot.docs.length);
@@ -362,9 +372,19 @@
                 var append_listrecent_order = document.getElementById('append_list_recent_order');
                 append_listrecent_order.innerHTML = '';
                 ref = database.collection('restaurant_orders');
-                // Recent orders = the latest orders of any status (the old list only showed in-progress ones, so a restaurant
-                // whose orders are all completed saw an empty card). Same status+vendorID+createdAt index, 10 values fit the 'in' limit.
-                ref.orderBy('createdAt', 'desc').where('status', 'in', ["Order Placed", "Order Accepted", "Driver Pending", "Driver Accepted", "Order Shipped", "In Transit", "Order Completed", "Order Rejected", "Driver Rejected", "Order Cancelled"]).where('vendorID', "==", vendorId).limit(inx).get().then(async (snapshots) => {
+                // Recent orders = the latest orders of any status across ALL of the
+                // vendor's stores (the old list only showed in-progress ones, so a restaurant
+                // whose orders are all completed saw an empty card). Same status+createdAt index,
+                // 10 values fit the 'in' limit; every store is capped at `inx` and the union is
+                // re-sorted so the card still shows the newest `inx` overall.
+                queryByVendorIds(ordersRef, 'vendorID', vendorIds, q => q.orderBy('createdAt', 'desc').where('status', 'in', ["Order Placed", "Order Accepted", "Driver Pending", "Driver Accepted", "Order Shipped", "In Transit", "Order Completed", "Order Rejected", "Driver Rejected", "Order Cancelled"]).limit(inx)).then(async (snapshots) => {
+                    snapshots.docs.sort(function (a, b) {
+                        var av = a.data().createdAt, bv = b.data().createdAt;
+                        var am = av && typeof av.toMillis === 'function' ? av.toMillis() : 0;
+                        var bm = bv && typeof bv.toMillis === 'function' ? bv.toMillis() : 0;
+                        return bm - am;
+                    });
+                    snapshots.docs = snapshots.docs.slice(0, inx);
                     var html = '';
                     html = await buildOrderHTML(snapshots);
                     if (html != '') {
@@ -393,16 +413,87 @@
             });
         });
        
-        async function getVendorId(vendorUser) {
-            var vendorId = null;
-            if (vendorUser) {
-                var vendorSnapshots  = await database.collection('vendors').where('author', "==", vendorUser).get();
-                if (!vendorSnapshots.empty) {
-                    var vendorData = vendorSnapshots.docs[0].data();
-                    vendorId = vendorData.id;
-                }
+        // ── multi-store helpers ─────────────────────────────────────────────
+        // Every store this account owns (vendors.author == uid). The primary
+        // pointer (users/vendorID) is listed first and the rest are sorted by
+        // title then id, so a vendor with several stores sees ALL of their data
+        // and still agrees with the rest of the panel on which store is "first".
+        // (cachedVendorIds is declared with the other shared vars above so it
+        // is already initialised by the time this function is called.)
+        async function getVendorIds(vendorUser) {
+            // `!=` also catches undefined, so a stale or missing cache can never
+            // resolve the caller with a non-array.
+            if (cachedVendorIds != null) {
+                return cachedVendorIds;
             }
-            return vendorId;
+            var ids = [];
+            const role = (typeof authRole !== 'undefined' && authRole) ? authRole : 'vendor';
+            if (role === 'vendor') {
+                var snap = await database.collection('vendors').where('author', '==', vendorUser).get();
+                var stores = [];
+                snap.docs.forEach(function (doc) {
+                    var data = doc.data();
+                    stores.push({id: data.id || doc.id, title: (data.title || '') + ''});
+                });
+                stores.sort(function (a, b) {
+                    var byTitle = a.title.localeCompare(b.title);
+                    return byTitle !== 0 ? byTitle : a.id.localeCompare(b.id);
+                });
+                var primary = null;
+                try {
+                    var userSnap = await database.collection('users').doc(vendorUser).get();
+                    primary = userSnap.exists ? (userSnap.data().vendorID || null) : null;
+                } catch (e) {
+                    console.error('getVendorIds: could not read user doc', e);
+                }
+                if (primary) {
+                    var idx = -1;
+                    for (var n = 0; n < stores.length; n++) {
+                        if (stores[n].id === primary) { idx = n; break; }
+                    }
+                    if (idx > 0) {
+                        stores.unshift(stores.splice(idx, 1)[0]);
+                    } else if (idx < 0) {
+                        stores.unshift({id: primary, title: ''});
+                    }
+                }
+                ids = stores.map(function (s) { return s.id; });
+            } else if (typeof empVendorId !== 'undefined' && empVendorId) {
+                // An employee is assigned to exactly one store.
+                ids = [empVendorId];
+            }
+            cachedVendorIds = ids;
+            return ids;
+        }
+
+        // Runs one query per store (a Firestore query allows only ONE `in`
+        // clause and most of these already filter on status `in`, so per-store
+        // queries are the form that always works) and merges the results into a
+        // snapshot-shaped object — .docs / .empty / .size / .forEach — so every
+        // existing caller keeps working unchanged. A single-store vendor runs
+        // exactly one query, i.e. the same cost as before.
+        async function queryByVendorIds(base, field, ids, chain) {
+            var list = (ids || []).filter(Boolean);
+            if (!list.length) {
+                return {docs: [], empty: true, size: 0, forEach: function () {}};
+            }
+            var snaps = await Promise.all(list.map(function (id) {
+                var q = base.where(field, '==', id);
+                if (typeof chain === 'function') {
+                    q = chain(q);
+                }
+                return q.get();
+            }));
+            var docs = [];
+            snaps.forEach(function (snap) {
+                snap.forEach(function (doc) { docs.push(doc); });
+            });
+            return {
+                docs: docs,
+                size: docs.length,
+                empty: docs.length === 0,
+                forEach: function (cb) { docs.forEach(cb); }
+            };
         }
        
         async function getTotalEarnings() {
@@ -413,7 +504,7 @@
             let totalEarning = 0;
             let adminCommissionTotal = 0;
 
-            await database.collection('restaurant_orders').where('vendorID', "==", vendorId).where('status', 'in', ["Order Completed"]).get().then((orderSnapshots) => {
+            await queryByVendorIds(database.collection('restaurant_orders'), 'vendorID', vendorIds, q => q.where('status', 'in', ["Order Completed"])).then((orderSnapshots) => {
                 orderSnapshots.docs.forEach((doc) => {
 
                     let order = doc.data();

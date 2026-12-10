@@ -15,6 +15,14 @@ use Illuminate\Support\Facades\Auth;
  *   owner:    users/{uuid}.vendorID  (fallback: vendors where author == uuid)
  *   employee: users/{uuid}.vendorID
  *
+ * MULTI-STORE: an owner may own several `vendors` documents (ownership is
+ * `vendors.author`). `users/{uuid}.vendorID` is only the PRIMARY / active
+ * store pointer, so where a single store id is semantically required we take
+ * that pointer first and otherwise fall back deterministically to the owner's
+ * oldest store (then title, then id) — never an arbitrary `docs[0]`.
+ * Callers that already know which store they mean (e.g. a `?store=` URL) can
+ * pass it explicitly to vendorId()/setVendorId().
+ *
  * Everything is resolved once per request and cached in statics.
  */
 class VendorScopeService
@@ -37,11 +45,38 @@ class VendorScopeService
         return static::$uuid;
     }
 
-    public static function vendorId(): ?string
+    /**
+     * The store this request is scoped to.
+     *
+     * @param  string|null  $explicit  Optional store id chosen by the caller
+     *                                 (e.g. the panel's `?store=` parameter).
+     *                                 When given it wins over anything else,
+     *                                 so a multi-store owner can act on a
+     *                                 specific store instead of the primary one.
+     */
+    public static function vendorId(?string $explicit = null): ?string
     {
+        if ($explicit !== null && $explicit !== '') {
+            static::resolve();
+            static::$vendorId = $explicit;
+
+            return static::$vendorId;
+        }
+
         static::resolve();
 
         return static::$vendorId;
+    }
+
+    /**
+     * Force the scope onto a specific store for the rest of the request.
+     * Complement of vendorId($explicit) for callers that resolve the id first.
+     */
+    public static function setVendorId(?string $storeId): void
+    {
+        if ($storeId !== null && $storeId !== '') {
+            static::$vendorId = $storeId;
+        }
     }
 
     /** Firestore users/{uuid} document (role, vendorID, employeePermissionId, ...). */
@@ -93,7 +128,14 @@ class VendorScopeService
 
         if (! static::$employeeRoleResolved) {
             static::$employeeRoleResolved = true;
-            static::$employeeRole = FirestoreHelper::getDocument('vendor_employee_roles/' . $permissionId) ?: [];
+            // This panel writes vendor_employee_roles (role create/edit/delete),
+            // so it is cached far more briefly than read-only settings: a
+            // permission change must reach the server almost immediately. The
+            // per-request memo still collapses repeated checks within one page.
+            static::$employeeRole = FirestoreHelper::getDocumentCached(
+                'vendor_employee_roles/' . $permissionId,
+                (int) config('firebase.permission_cache_ttl', 10)
+            ) ?: [];
         }
 
         $role = static::$employeeRole;
@@ -138,18 +180,69 @@ class VendorScopeService
         }
         static::$uuid = $uuid;
 
-        $userDoc = FirestoreHelper::getDocument('users/' . $uuid);
+        // Same document the shared view composer already needs — read it through
+        // the cached getter so composer and scope resolve share one round trip.
+        $userDoc = FirestoreHelper::getDocumentCached('users/' . $uuid);
         static::$userDoc = is_array($userDoc) ? $userDoc : [];
 
         $vendorId = static::$userDoc['vendorID'] ?? null;
 
         if (empty($vendorId) && (static::$userDoc['role'] ?? null) !== 'employee') {
-            // Older owner accounts may not carry vendorID — fall back to the
-            // vendors collection (author == uuid), same as the panel's JS.
-            $vendors = FirestoreHelper::queryCollectionWithIds('vendors', 'author', '==', $uuid);
-            $vendorId = $vendors[0]['id'] ?? null;
+            // Older owner accounts (and owners whose primary pointer was
+            // cleared) may not carry vendorID — fall back to the vendors
+            // collection (author == uuid), same as the panel's JS. With
+            // several stores the choice must be stable, so order by
+            // createdAt -> title -> id instead of trusting Firestore's
+            // natural order (which is what a bare docs[0] used to do).
+            $vendorId = static::firstStoreOf($uuid);
         }
 
         static::$vendorId = $vendorId ? (string) $vendorId : null;
+    }
+
+    /**
+     * Deterministic "first store" for an owner: oldest `createdAt` first,
+     * then title, then document id. Documents without createdAt sort last
+     * so legacy stores are not silently dropped from the ordering.
+     */
+    protected static function firstStoreOf(string $uuid): ?string
+    {
+        // Every store the owner has (bounded read: one page is plenty for the
+        // "which store is primary" question).
+        $vendors = FirestoreHelper::queryCollectionWithIds('vendors', 'author', '==', $uuid, 50);
+
+        if (! is_array($vendors) || $vendors === []) {
+            return null;
+        }
+
+        usort($vendors, function (array $a, array $b): int {
+            $aData = is_array($a['data'] ?? null) ? $a['data'] : [];
+            $bData = is_array($b['data'] ?? null) ? $b['data'] : [];
+
+            $aCreated = $aData['createdAt'] ?? null;
+            $bCreated = $bData['createdAt'] ?? null;
+            $aSeconds = is_array($aCreated) ? ($aCreated['seconds'] ?? null) : $aCreated;
+            $bSeconds = is_array($bCreated) ? ($bCreated['seconds'] ?? null) : $bCreated;
+
+            if ($aSeconds !== $bSeconds) {
+                // Missing createdAt (legacy docs) sorts last.
+                if ($aSeconds === null) {
+                    return 1;
+                }
+                if ($bSeconds === null) {
+                    return -1;
+                }
+
+                return $aSeconds <=> $bSeconds;
+            }
+
+            $byTitle = strcasecmp((string) ($aData['title'] ?? ''), (string) ($bData['title'] ?? ''));
+
+            return $byTitle !== 0 ? $byTitle : strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? ''));
+        });
+
+        $first = $vendors[0];
+
+        return isset($first['id']) && $first['id'] !== '' ? (string) $first['id'] : null;
     }
 }

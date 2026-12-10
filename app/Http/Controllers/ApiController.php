@@ -86,7 +86,7 @@ class ApiController extends Controller
         // Create new Stripe account
         $account = $stripe->accounts->create([
             'type' => 'express',
-            'country' => 'US',
+            'country' => 'PH',
             'email' => $user_email,
             'capabilities' => [
                 'transfers' => ['requested' => true],

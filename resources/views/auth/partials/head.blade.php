@@ -29,10 +29,10 @@
     <link rel="dns-prefetch" href="//fonts.gstatic.com">
     <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Styles -->
-    <link href="{{ asset('assets/plugins/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-    <link href="{{ asset('css/icons/font-awesome/css/font-awesome.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/plugins/select2/dist/css/select2.min.css') }}" rel="stylesheet">
-    <link href="{{ asset('css/toastr.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('assets/plugins/bootstrap/css/bootstrap.min.css') . '?v=' . @filemtime(public_path('assets/plugins/bootstrap/css/bootstrap.min.css')) }}" rel="stylesheet">
+    <link href="{{ asset('css/icons/font-awesome/css/font-awesome.css') . '?v=' . @filemtime(public_path('css/icons/font-awesome/css/font-awesome.css')) }}" rel="stylesheet">
+    <link href="{{ asset('assets/plugins/select2/dist/css/select2.min.css') . '?v=' . @filemtime(public_path('assets/plugins/select2/dist/css/select2.min.css')) }}" rel="stylesheet">
+    <link href="{{ asset('css/toastr.min.css') . '?v=' . @filemtime(public_path('css/toastr.min.css')) }}" rel="stylesheet">
     <link href="{{ asset('css/style.css') }}?v={{ file_exists(public_path('css/style.css')) ? filemtime(public_path('css/style.css')) : '' }}" rel="stylesheet">
     <style>
         :root {

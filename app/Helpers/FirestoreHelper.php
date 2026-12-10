@@ -2,10 +2,27 @@
 
 namespace App\Helpers;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 class FirestoreHelper
 {
+    /**
+     * Per-request memo of FirestoreHelper::getDocumentCached() results.
+     *
+     * A single dashboard page renders ~5 view instances, and the shared view
+     * composer asks for the same documents from each of them. Memoising here
+     * collapses those repeats into one read (and one cache lookup) per request.
+     * PHP gives us one process per request, so a plain static is enough — and
+     * it never leaks across requests the way a singleton would.
+     *
+     * @var array<string, array{0: bool, 1: mixed}>
+     */
+    protected static array $memo = [];
+
+    /** Sentinel used to cache "this document does not exist" as a real value. */
+    protected const NULL_SENTINEL = "\0fs_null";
+
     protected static function baseUrl()
     {
         $projectId = config('firebase.project_id');
@@ -106,11 +123,29 @@ class FirestoreHelper
         }
     }
 
-    /** Get document as clean array */
+    /**
+     * Every Firestore call is a blocking HTTPS round trip made while a page is
+     * rendering. Guzzle's default timeout is 30s, so one degraded request could
+     * stall navigation for half a minute; bound it so a slow Google API degrades
+     * to "missing data" instead of a hung dashboard.
+     */
+    protected static function client()
+    {
+        $timeout = (int) config('firebase.http_timeout', 8);
+
+        return Http::timeout($timeout)->connectTimeout(min(5, $timeout));
+    }
+
+    /**
+     * Get document as clean array — always hits the network.
+     *
+     * Use this for documents this panel writes (read-after-write must see the
+     * new value). Read-only documents should use getDocumentCached().
+     */
     public static function getDocument($path)
     {
         $url = self::baseUrl() . "/{$path}";
-        $response = Http::get($url);
+        $response = self::client()->get($url);
 
         if (!$response->successful()) return null;
 
@@ -119,11 +154,69 @@ class FirestoreHelper
         return isset($data['fields']) ? self::decodeFields($data['fields']) : null;
     }
 
+    /**
+     * getDocument() with cross-request and per-request caching.
+     *
+     * Intended for documents that only an admin edits (settings/*, the panel
+     * user's Firestore profile, employee roles) and that were previously read
+     * once per rendered view. Both a cache MISS and "document not found" are
+     * memoised, so a missing document does not silently degrade back to one
+     * round trip per request.
+     *
+     * @param  int|null  $ttl  Seconds; null uses firebase.cache_ttl, 0 bypasses the cache.
+     */
+    public static function getDocumentCached($path, ?int $ttl = null): ?array
+    {
+        $ttl = $ttl ?? (int) config('firebase.cache_ttl', 60);
+
+        if ($ttl <= 0) {
+            return self::getDocument($path);
+        }
+
+        if (array_key_exists($path, self::$memo)) {
+            $hit = self::$memo[$path];
+
+            return $hit[0] ? $hit[1] : null;
+        }
+
+        $key = 'fs_doc:' . md5($path);
+        $stored = Cache::get($key);
+
+        if (is_array($stored) && array_key_exists('v', $stored)) {
+            $value = $stored['v'] === self::NULL_SENTINEL ? null : $stored['v'];
+        } else {
+            $value = self::getDocument($path);
+            Cache::put($key, [
+                'v' => $value === null ? self::NULL_SENTINEL : $value,
+            ], $ttl);
+        }
+
+        self::$memo[$path] = [true, $value];
+
+        return $value;
+    }
+
+    /** Drop the per-request memo (used by tests). */
+    public static function flushMemo(): void
+    {
+        self::$memo = [];
+    }
+
+    /**
+     * Forget a cached document — call after writing to it so the next read in
+     * any process sees the new value instead of waiting out the TTL.
+     */
+    public static function forgetDocument($path): void
+    {
+        unset(self::$memo[$path]);
+        Cache::forget('fs_doc:' . md5($path));
+    }
+
     /** Get all documents using collection clean array */
     public static function getCollection($collection)
     {
         $url = self::baseUrl() . "/{$collection}";
-        $response = Http::get($url);
+        $response = self::client()->get($url);
 
         if (!$response->successful()) return [];
 
@@ -173,7 +266,7 @@ class FirestoreHelper
             ],
         ];
 
-        $response = Http::post($url, $query);
+        $response = self::client()->post($url, $query);
 
         if (!$response->successful()) {
             logger()->error('Firestore query failed', [
@@ -199,8 +292,12 @@ class FirestoreHelper
      * Returns [ ['id' => 'docId', 'data' => [...]], ... ] — unlike
      * queryCollection() the Firestore document id is preserved, which callers
      * need when the id IS the foreign key (e.g. vendors/{id}).
+     *
+     * @param  int  $limit   Defaults to 1 (a "find one match" helper). Pass a
+     *                       higher value to read every match — e.g. all the
+     *                       stores a single owner has.
      */
-    public static function queryCollectionWithIds($collection, $field, $op, $value)
+    public static function queryCollectionWithIds($collection, $field, $op, $value, int $limit = 1)
     {
         $firestoreValue = self::getFirestoreValue($value);
         $projectId = config('firebase.project_id');
@@ -229,11 +326,11 @@ class FirestoreHelper
                         'value' => $firestoreValue,
                     ],
                 ],
-                'limit' => 1,
+                'limit' => max(1, $limit),
             ],
         ];
 
-        $response = Http::post($url, $query);
+        $response = self::client()->post($url, $query);
 
         if (!$response->successful()) {
             logger()->error('Firestore query failed', [
@@ -264,9 +361,13 @@ class FirestoreHelper
         $url = self::baseUrl() . "/{$path}";
         $payload = ['fields' => self::encodeFields($data)];
 
-        $response = Http::patch($url, $payload);
+        $response = self::client()->patch($url, $payload);
 
         if (!$response->successful()) return null;
+
+        // The write invalidates any cached copy — drop it so the next read in
+        // this or another process does not serve the pre-write document.
+        self::forgetDocument($path);
 
         $result = $response->json();
         return isset($result['fields']) ? self::decodeFields($result['fields']) : null;

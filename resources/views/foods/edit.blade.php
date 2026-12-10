@@ -401,12 +401,12 @@
 @section('scripts')
 
     @if (isset($openai_settings) && data_get($openai_settings, 'status') == true)
-        <link href="{{ asset('css/AI/ai-sidebar.css') }}" rel="stylesheet">
-        <script src="{{ asset('js/AI/product-details-autofill.js') }}"></script>
-        <script src="{{ asset('js/AI/variation-setup-auto-fill.js') }}"></script>
-        <script src="{{ asset('js/AI/ai-sidebar.js') }}"></script>
-        <script src="{{ asset('js/AI/compressor/image-compressor.js')}}"></script>
-        <script src="{{ asset('js/AI/compressor/compressor.min.js')}}"></script>
+        <link href="{{ asset('css/AI/ai-sidebar.css') . '?v=' . @filemtime(public_path('css/AI/ai-sidebar.css')) }}" rel="stylesheet">
+        <script src="{{ asset('js/AI/product-details-autofill.js') . '?v=' . @filemtime(public_path('js/AI/product-details-autofill.js')) }}"></script>
+        <script src="{{ asset('js/AI/variation-setup-auto-fill.js') . '?v=' . @filemtime(public_path('js/AI/variation-setup-auto-fill.js')) }}"></script>
+        <script src="{{ asset('js/AI/ai-sidebar.js') . '?v=' . @filemtime(public_path('js/AI/ai-sidebar.js')) }}"></script>
+        <script src="{{ asset('js/AI/compressor/image-compressor.js') . '?v=' . @filemtime(public_path('js/AI/compressor/image-compressor.js'))}}"></script>
+        <script src="{{ asset('js/AI/compressor/compressor.min.js') . '?v=' . @filemtime(public_path('js/AI/compressor/compressor.min.js'))}}"></script>
     @endif
     
     <script>

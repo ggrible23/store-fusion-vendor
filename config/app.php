@@ -58,6 +58,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Default Currency
+    |--------------------------------------------------------------------------
+    |
+    | The platform-wide fallback currency used whenever no active currency
+    | document is available in Firestore (and by the various gateway
+    | controllers as their default currency code).
+    |
+    */
+
+    'default_currency' => env('DEFAULT_CURRENCY', 'PHP'),
+    'default_currency_symbol' => env('DEFAULT_CURRENCY_SYMBOL', '₱'),
+    'default_currency_name' => env('DEFAULT_CURRENCY_NAME', 'Philippine Peso'),
+    'default_currency_decimal_digits' => (int) env('DEFAULT_CURRENCY_DECIMAL_DIGITS', 2),
+    'default_currency_symbol_at_right' => filter_var(env('DEFAULT_CURRENCY_SYMBOL_AT_RIGHT', false), FILTER_VALIDATE_BOOLEAN),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

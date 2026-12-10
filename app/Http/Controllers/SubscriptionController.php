@@ -598,7 +598,7 @@ class SubscriptionController extends Controller
 
                 if ($amount < 1) {
                     $planId = $this->getPendingPlanId();
-                    return redirect()->route('subscription-plans.checkout', ['id' => $planId])->with('payment_error', 'Amount must be at least ₹1.');
+                    return redirect()->route('subscription-plans.checkout', ['id' => $planId])->with('payment_error', 'Amount must be at least ₱1.');
                 }
 
 

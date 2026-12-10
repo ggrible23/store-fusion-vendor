@@ -15,9 +15,14 @@ class FirebaseMaintenance
     {
         $locale = Session::get('locale', config('app.locale'));
         App::setLocale($locale);
-        $maintenance_settings = FirestoreHelper::getDocument('settings/maintenance_mode_settings');
+
+        // Admin-edited switch, checked on EVERY request. It used to be a fresh
+        // blocking Firestore round trip per navigation (before any controller
+        // code ran); cache it so the check is free and a toggle still applies
+        // within firebase.cache_ttl seconds.
+        $maintenance_settings = FirestoreHelper::getDocumentCached('settings/maintenance_mode_settings');
         if (!empty($maintenance_settings)) {
-            if ($maintenance_settings['restaurantApp'] === true) {
+            if (($maintenance_settings['restaurantApp'] ?? false) === true) {
                 return response()->view('maintenance');
             }
         }

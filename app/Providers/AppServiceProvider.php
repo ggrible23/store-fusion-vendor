@@ -71,6 +71,21 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Shared auth-derived view data, resolved once per request.
+     *
+     * The wildcard view composer below used to run its body for EVERY rendered
+     * view instance. A page renders layouts.app + header + menu + footer + the
+     * page itself, so one navigation issued 5 identical `vendor_users` queries
+     * and 5 blocking Firestore reads of the same users/{uuid} document — the
+     * single biggest cause of slow dashboard navigation. Static memoisation
+     * collapses that to one of each; FirestoreHelper::getDocumentCached() then
+     * reuses it across requests too.
+     *
+     * @var array<string, mixed>|null
+     */
+    protected static ?array $sharedAuth = null;
+
+    /**
      * Bootstrap any application services.
      *
      * @return void
@@ -78,7 +93,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot()
     {
 
-        $openai_settings = FirestoreHelper::getDocument('settings/openai_settings');
+        $openai_settings = FirestoreHelper::getDocumentCached('settings/openai_settings');
         if (!empty($openai_settings)) {
             if (!empty($openai_settings['api_key'])) {
                 Config::set('openai.api_key', $openai_settings['api_key']);
@@ -100,40 +115,60 @@ class AppServiceProvider extends ServiceProvider
                 isset($_COOKIE['store_panel_color']) ? $_COOKIE['store_panel_color'] : '#844AEF'
             );
 
-            $vendorUserId = null;
-            $role = null;
-            $userDoc = null;
-            $empVendorId = null;
-            if (Auth::check()) {
-                $vendorUser = VendorUsers::where('user_id', Auth::id())->first();
-                $vendorUserId = $vendorUser ? $vendorUser->uuid : null;
+            $view->with(self::sharedAuthData());
+        });
 
+    }
 
-                $userDoc = FirestoreHelper::getDocument('users/' . $vendorUser->uuid);
+    /**
+     * @return array{vendorUserId: ?string, authRole: ?string, authUser: mixed, empVendorId: ?string}
+     */
+    protected static function sharedAuthData(): array
+    {
+        if (static::$sharedAuth !== null) {
+            return static::$sharedAuth;
+        }
 
-                if (!empty($userDoc)) {
+        $vendorUserId = null;
+        $role = null;
+        $userDoc = null;
+        $empVendorId = null;
 
-                    $role = $userDoc['role'] ?? null;
+        if (Auth::check()) {
+            // vendor_users maps one Laravel account to ONE Firestore identity
+            // (uuid) — it is a login mapping, not the store list. Stores are
+            // `vendors.author`. If a legacy account somehow has several rows,
+            // take the oldest one so the resolved identity (and therefore
+            // every shared view's vendorUserId) is stable between requests.
+            $vendorUser = VendorUsers::where('user_id', Auth::id())->orderBy('id')->first();
+            $vendorUserId = $vendorUser ? $vendorUser->uuid : null;
 
-                    if ($role === 'vendor') {
-                       
-                        $vendorUserId = $vendorUser ? $vendorUser->uuid : null;
-                    }
+            // Guarded: an authenticated user with no vendor_users row (e.g. an
+            // admin account) used to fatal here on $vendorUser->uuid.
+            $userDoc = $vendorUserId
+                ? FirestoreHelper::getDocumentCached('users/' . $vendorUserId)
+                : null;
 
-                    if ($role === 'employee') {                       
-                        $empVendorId = $userDoc['vendorID'] ?? null;
-                    }
+            if (!empty($userDoc)) {
+
+                $role = $userDoc['role'] ?? null;
+
+                if ($role === 'vendor') {
+
+                    $vendorUserId = $vendorUser ? $vendorUser->uuid : null;
+                }
+
+                if ($role === 'employee') {
+                    $empVendorId = $userDoc['vendorID'] ?? null;
                 }
             }
+        }
 
-            // $view->with('vendorUserId', $vendorUserId);
-            $view->with([
-                'vendorUserId' => $vendorUserId,
-                'authRole'     => $role,
-                'authUser'     => $userDoc,
-                'empVendorId' => $empVendorId
-            ]);
-        });
-        
+        return static::$sharedAuth = [
+            'vendorUserId' => $vendorUserId,
+            'authRole'     => $role,
+            'authUser'     => $userDoc,
+            'empVendorId'  => $empVendorId,
+        ];
     }
 }

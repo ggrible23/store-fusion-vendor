@@ -122,30 +122,27 @@
         append_list = document.getElementById('list-data');
         append_list.innerHTML = '';
         if(authRole == 'vendor'){
+                // Payout methods are keyed by userId = the owning author, i.e.
+                // per OWNER, not per store — one vendor with several stores has
+                // exactly one set of methods, so no per-store fan-out is needed.
                 ref = database.collection('withdraw_method').where('userId', '==', vendorUserId);
         }else{
-           await database.collection('vendors')
-            .where('id', '==', empVendorId)   
-            .limit(1)
-            .get()
-            .then(function(snapshot) {
-
-                if (!snapshot.empty) {
-                    var vendorData = snapshot.docs[0].data();
-                    var authorId = vendorData.author;                  
-                    ref = database
-                        .collection('withdraw_method')
-                        .where('userId', '==', authorId);
-                
-
-                } else {
-                    console.log('Vendor not found');
+            // Employee: same owner key, resolved from the store they work at.
+            // Read that one store by its id directly (never a docs[0] query)
+            // and ALWAYS define `ref` — the poll interval below would spin
+            // forever if it stayed undefined.
+            var authorId = vendorUserId;
+            if (empVendorId) {
+                try {
+                    var storeSnap = await database.collection('vendors').doc(empVendorId).get();
+                    if (storeSnap.exists && storeSnap.data().author) {
+                        authorId = storeSnap.data().author;
+                    }
+                } catch (error) {
+                    console.error('Error fetching vendor:', error);
                 }
-
-            })
-            .catch(function(error) {
-                console.error('Error fetching vendor:', error);
-            });
+            }
+            ref = database.collection('withdraw_method').where('userId', '==', authorId);
         }
         var refInterval = setInterval(function () {
             if (ref) {

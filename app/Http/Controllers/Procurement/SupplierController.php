@@ -13,10 +13,14 @@ class SupplierController extends ProcurementController
 {
     public function index()
     {
+        // Paginated like every sibling listing: the directory grows over time
+        // and the old unbounded ->get() shipped (and rendered) every row the
+        // vendor had ever added.
         $suppliers = Supplier::where('vendor_id', $this->vendorId())
             ->withCount(['purchaseOrders', 'quotations'])
             ->orderBy('name')
-            ->get();
+            ->paginate(15)
+            ->withQueryString();
 
         return view('procurement.suppliers.index', compact('suppliers'));
     }

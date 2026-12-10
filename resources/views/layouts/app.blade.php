@@ -17,7 +17,21 @@
           href="<?php echo str_replace('images/', 'images%2F', @$_COOKIE['favicon']); ?>">
 
     <!-- Fonts -->
-    <link rel="dns-prefetch" href="//fonts.gstatic.com">
+    {{--
+        The dashboard pulls styles and scripts from eight different CDN hosts.
+        Without a hint each one pays a fresh DNS + TCP + TLS handshake when its
+        asset is discovered (the scripts sit at the end of <body>, so discovery
+        is late), so pre-connecting here lets those handshakes run while the
+        HTML is still being parsed.
+    --}}
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+    <link rel="preconnect" href="https://cdn.datatables.net">
+    <link rel="preconnect" href="https://cdn.materialdesignicons.com">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://www.gstatic.com">
+    <link rel="dns-prefetch" href="//cdn.firebase.com">
     <link href="https://fonts.googleapis.com/css?family=Nunito" rel="stylesheet">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Urbanist:ital,wght@0,100..900;1,100..900&display=swap">
 
@@ -31,15 +45,15 @@
             return file_exists($full) ? filemtime($full) : null;
         };
     @endphp
-    <link href="{{ asset('assets/plugins/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('assets/plugins/bootstrap/css/bootstrap.min.css') . '?v=' . @filemtime(public_path('assets/plugins/bootstrap/css/bootstrap.min.css')) }}" rel="stylesheet">
     
     
-    <link href="{{ asset('css/icons/font-awesome/css/font-awesome.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/plugins/toast-master/css/jquery.toast.css')}}" rel="stylesheet">
-    <link href="{{ asset('css/chosen.css') }}" rel="stylesheet">
-    <link href="{{ asset('css/bootstrap-tagsinput.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/plugins/select2/dist/css/select2.min.css')}}" rel="stylesheet">
-    <link href="{{ asset('css/toastr.min.css')}}" rel="stylesheet">
+    <link href="{{ asset('css/icons/font-awesome/css/font-awesome.css') . '?v=' . @filemtime(public_path('css/icons/font-awesome/css/font-awesome.css')) }}" rel="stylesheet">
+    <link href="{{ asset('assets/plugins/toast-master/css/jquery.toast.css') . '?v=' . @filemtime(public_path('assets/plugins/toast-master/css/jquery.toast.css'))}}" rel="stylesheet">
+    <link href="{{ asset('css/chosen.css') . '?v=' . @filemtime(public_path('css/chosen.css')) }}" rel="stylesheet">
+    <link href="{{ asset('css/bootstrap-tagsinput.css') . '?v=' . @filemtime(public_path('css/bootstrap-tagsinput.css')) }}" rel="stylesheet">
+    <link href="{{ asset('assets/plugins/select2/dist/css/select2.min.css') . '?v=' . @filemtime(public_path('assets/plugins/select2/dist/css/select2.min.css'))}}" rel="stylesheet">
+    <link href="{{ asset('css/toastr.min.css') . '?v=' . @filemtime(public_path('css/toastr.min.css'))}}" rel="stylesheet">
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-timepicker/0.5.2/css/bootstrap-timepicker.min.css">
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.4/css/jquery.dataTables.min.css">
@@ -74,6 +88,26 @@
             --admin-panel-rgb: {{ $ec_rgb }};
             --admin-panel-contrast: {{ $ec_contrast }};
         }
+
+        /* ── Navigation progress ──────────────────────────────────────────────
+           Dashboard pages answer in tens of milliseconds, so a spinner would
+           flash on every click. This bar stays invisible unless a navigation
+           is genuinely slow: it only appears after 250ms of the document still
+           loading, and it never blocks input. */
+        #ec-nav-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            width: 0;
+            z-index: 4000;
+            background: var(--admin-panel-color, #844AEF);
+            opacity: 0;
+            pointer-events: none;
+            transition: width .3s ease, opacity .2s ease;
+        }
+        #ec-nav-progress.is-loading { opacity: 1; width: 65%; }
+        #ec-nav-progress.is-done    { opacity: 0; width: 100%; }
     </style>
 
     {{-- style.css is the single design-system sheet. It loads after every vendor sheet
@@ -86,6 +120,9 @@
 
 </head>
 <body>
+
+{{-- Shown only when a navigation is slow enough to be worth signalling; see the #ec-nav-progress rules in <head>. --}}
+<div id="ec-nav-progress" aria-hidden="true"></div>
 
 <div id="app" class="fix-header fix-sidebar card-no-border">
     <div id="main-wrapper">
@@ -271,18 +308,17 @@
     </div>
 </div>
 
-<script src="{{ asset('assets/plugins/jquery/jquery.min.js') }}"></script>
-<script src="{{ asset('assets/plugins/bootstrap/js/popper.min.js') }}"></script>
-<script src="{{ asset('assets/plugins/bootstrap/js/bootstrap.min.js') }}"></script>
-<script src="{{ asset('js/jquery.slimscroll.js') }}"></script>
-<script src="{{ asset('js/waves.js') }}"></script>
-<script src="{{ asset('js/sidebarmenu.js') }}"></script>
-<script src="{{ asset('assets/plugins/sticky-kit-master/dist/sticky-kit.min.js') }}"></script>
-<script src="{{ asset('assets/plugins/sparkline/jquery.sparkline.min.js') }}"></script>
-<script src="{{ asset('js/custom.min.js') }}"></script>
-<script src="{{ asset('js/jquery.resizeImg.js') }}"></script>
-<script src="{{ asset('assets/plugins/select2/dist/js/select2.min.js') }}"></script>
-<script src="{{ asset('js/toastr.min.js') }}"></script>
+<script src="{{ asset('assets/plugins/jquery/jquery.min.js') . '?v=' . @filemtime(public_path('assets/plugins/jquery/jquery.min.js')) }}"></script>
+<script src="{{ asset('assets/plugins/bootstrap/js/popper.min.js') . '?v=' . @filemtime(public_path('assets/plugins/bootstrap/js/popper.min.js')) }}"></script>
+<script src="{{ asset('assets/plugins/bootstrap/js/bootstrap.min.js') . '?v=' . @filemtime(public_path('assets/plugins/bootstrap/js/bootstrap.min.js')) }}"></script>
+<script src="{{ asset('js/jquery.slimscroll.js') . '?v=' . @filemtime(public_path('js/jquery.slimscroll.js')) }}"></script>
+<script src="{{ asset('js/waves.js') . '?v=' . @filemtime(public_path('js/waves.js')) }}"></script>
+<script src="{{ asset('js/sidebarmenu.js') . '?v=' . @filemtime(public_path('js/sidebarmenu.js')) }}"></script>
+<script src="{{ asset('assets/plugins/sticky-kit-master/dist/sticky-kit.min.js') . '?v=' . @filemtime(public_path('assets/plugins/sticky-kit-master/dist/sticky-kit.min.js')) }}"></script>
+<script src="{{ asset('js/custom.min.js') . '?v=' . @filemtime(public_path('js/custom.min.js')) }}"></script>
+<script src="{{ asset('js/jquery.resizeImg.js') . '?v=' . @filemtime(public_path('js/jquery.resizeImg.js')) }}"></script>
+<script src="{{ asset('assets/plugins/select2/dist/js/select2.min.js') . '?v=' . @filemtime(public_path('assets/plugins/select2/dist/js/select2.min.js')) }}"></script>
+<script src="{{ asset('js/toastr.min.js') . '?v=' . @filemtime(public_path('js/toastr.min.js')) }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script type="text/javascript">
@@ -300,15 +336,15 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="{{ asset('js/geofirestore.js') }}"></script>
+<script src="{{ asset('js/geofirestore.js') . '?v=' . @filemtime(public_path('js/geofirestore.js')) }}"></script>
 <script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>
-<script src="{{ asset('js/crypto-js.js') }}"></script>
-<script src="{{ asset('js/jquery.cookie.js') }}"></script>
-<script src="{{ asset('js/jquery.validate.js') }}"></script>
-<script src="{{ asset('js/chosen.jquery.js') }}"></script>
-<script src="{{ asset('js/bootstrap-tagsinput.js') }}"></script>
+<script src="{{ asset('js/crypto-js.js') . '?v=' . @filemtime(public_path('js/crypto-js.js')) }}"></script>
+<script src="{{ asset('js/jquery.cookie.js') . '?v=' . @filemtime(public_path('js/jquery.cookie.js')) }}"></script>
+<script src="{{ asset('js/jquery.validate.js') . '?v=' . @filemtime(public_path('js/jquery.validate.js')) }}"></script>
+<script src="{{ asset('js/chosen.jquery.js') . '?v=' . @filemtime(public_path('js/chosen.jquery.js')) }}"></script>
+<script src="{{ asset('js/bootstrap-tagsinput.js') . '?v=' . @filemtime(public_path('js/bootstrap-tagsinput.js')) }}"></script>
 {{-- Shared ec-* form behaviour (styled file inputs, phone picker, toasts). --}}
-<script type="text/javascript" src="{{ asset('js/phone-picker.js') }}"></script>
+<script type="text/javascript" src="{{ asset('js/phone-picker.js') . '?v=' . @filemtime(public_path('js/phone-picker.js')) }}"></script>
 {{-- Strings ec-form.js needs; it runs outside Blade so it cannot call trans() --}}
 <script>window.ecLang = { error: @json(trans('lang.error')) };</script>
 <script>window.ecStrings = window.ecStrings || {};</script>
@@ -317,13 +353,7 @@
 <script type="text/javascript" src="https://cdn.datatables.net/responsive/2.4.1/js/dataTables.responsive.min.js"></script>
 <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-timepicker/0.5.2/js/bootstrap-timepicker.min.js"></script>
 <script type="text/javascript" charset="utf8" src="https://cdn.datatables.net/buttons/2.2.3/js/dataTables.buttons.min.js"></script>
-<script type="text/javascript" charset="utf8" src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.1.3/jszip.min.js"></script>
-<script type="text/javascript" charset="utf8" src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/pdfmake.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.17.1/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.24/jspdf.plugin.autotable.min.js"></script>
-<script type="text/javascript" charset="utf8" src="https://cdn.datatables.net/buttons/2.2.3/js/buttons.html5.min.js"></script>
+<script type="text/javascript" charset="utf8" src="https://cdnjs.cloudflare.com/ajax/libs/buttons/2.2.3/js/buttons.html5.min.js"></script>
 <script type="text/javascript" charset="utf8" src="https://cdn.datatables.net/buttons/2.2.3/js/buttons.print.min.js"></script>
 <script type="text/javascript" src="https://cdn.jsdelivr.net/momentjs/latest/moment.min.js"></script>
 <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.min.js"></script>
@@ -396,6 +426,92 @@
         });
     }
     $(function () { setActiveMenu(); });
+
+    // ── Warm the next page while the user is still deciding ──────────────────
+    // Hovering or keyboard-focusing a sidebar link passively prefetches that
+    // document, so the click that follows usually finds the response already
+    // cached instead of waiting on the network. <link rel=prefetch> never runs
+    // scripts or changes state, and the guards below keep a mouse sweeping
+    // across the menu from queueing one request per link.
+    (function () {
+        var warmed = Object.create(null);
+        var lastAt = 0;
+        var timer = null;
+        var SELECTOR = '#sidebarnav a[href], .topbar a[href]';
+
+        function warm(el) {
+            var href = el.getAttribute('href');
+            if (!href || href === '#' || /^(javascript|mailto|tel):/i.test(href)) return;
+            if (el.target === '_blank' || warmed[href]) return;
+
+            var url;
+            try { url = new URL(href, window.location.origin); } catch (e) { return; }
+            if (url.origin !== window.location.origin) return;
+
+            // Never prefetch the page we are already on.
+            var here = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+            var there = url.pathname.replace(/\/+$/, '').toLowerCase();
+            if (here === there) return;
+
+            warmed[href] = true;
+            lastAt = Date.now();
+
+            var link = document.createElement('link');
+            link.rel = 'prefetch';
+            link.as = 'document';
+            link.href = url.pathname + url.search;
+            document.head.appendChild(link);
+        }
+
+        function target(e) {
+            return e.target && e.target.closest ? e.target.closest(SELECTOR) : null;
+        }
+
+        function schedule(el) {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                if (Date.now() - lastAt < 400) return; // at most ~2 prefetches/second
+                warm(el);
+            }, 120);
+        }
+
+        document.addEventListener('mouseover', function (e) {
+            var el = target(e);
+            if (el) schedule(el);
+        });
+        document.addEventListener('focusin', function (e) {
+            var el = target(e);
+            if (el) warm(el);
+        });
+    })();
+
+    // ── Non-blocking navigation indicator ─────────────────────────────────────
+    // Appears only when the current document is still loading 250ms in, and
+    // is cleared as soon as the page finishes (or when bfcache restores it).
+    (function () {
+        var bar = document.getElementById('ec-nav-progress');
+        if (!bar) return;
+        var timer = null;
+
+        function arm() {
+            clearTimeout(timer);
+            bar.className = '';
+            if (document.readyState === 'complete') return;
+            timer = setTimeout(function () { bar.className = 'is-loading'; }, 250);
+        }
+
+        function finish() {
+            clearTimeout(timer);
+            if (bar.className !== 'is-loading') { bar.className = ''; return; }
+            bar.className = 'is-done';
+            setTimeout(function () { bar.className = ''; }, 400);
+        }
+
+        arm();
+        window.addEventListener('load', finish);
+        // Back/forward navigation restores from cache without a load event.
+        window.addEventListener('pageshow', function () { finish(); arm(); });
+    })();
 
     // ── Language dropdown ────────────────────────────────────────────────────
     // Presentational shell over the hidden native <select> that this layout fills
@@ -486,7 +602,49 @@
     var route1 = '{{ route('orders.edit', ':id') }}';
     var database = firebase.firestore();
     var pageloadded = 0;
-    
+
+    /*
+     * ── Shared Firestore reads ──────────────────────────────────────────────
+     * The layout used to fetch the same documents several times on every page
+     * load: users/{id} three times (advertisement wiring, subscription flag,
+     * sidebar menu) and settings/globalSettings and settings/restaurant twice
+     * each. Every one of those is a round trip competing with the rest of the
+     * page, so the first read is memoised and the later consumers await the
+     * same promise. Reads are identical, so sharing them changes nothing
+     * except the number of requests.
+     */
+    var ecSharedCache = {};
+
+    function ecSharedRead(key, read) {
+        if (!ecSharedCache[key]) {
+            ecSharedCache[key] = Promise.resolve().then(read).catch(function (err) {
+                delete ecSharedCache[key]; // transient failure — let the next caller retry
+                throw err;
+            });
+        }
+        return ecSharedCache[key];
+    }
+
+    /** The panel user's Firestore document (resolves to null if absent). */
+    function ecUserDoc() {
+        return ecSharedRead('user:' + vendorUserId, function () {
+            return database.collection('users')
+                .where('id', '==', vendorUserId)
+                .limit(1)
+                .get()
+                .then(function (snap) {
+                    return snap.docs.length ? snap.docs[0].data() : null;
+                });
+        });
+    }
+
+    /** A settings/{name} document snapshot. */
+    function ecSettingsDoc(name) {
+        return ecSharedRead('settings:' + name, function () {
+            return database.collection('settings').doc(name).get();
+        });
+    }
+
     var placeholderImage = '';
     var documentVerificationEnable = false;
     var commisionModel = false;
@@ -532,8 +690,7 @@
         }
     });
 
-    var globalSettings = database.collection('settings').doc("globalSettings");
-    globalSettings.get().then(async function(snapshots) {
+    ecSettingsDoc("globalSettings").then(async function(snapshots) {
         var globalSettingsData = snapshots.data();
         if (getCookie('meta_title') == undefined || getCookie('meta_title') == null || getCookie('meta_title') == "") {
             document.title = globalSettingsData.meta_title;
@@ -554,15 +711,66 @@
         document.dispatchEvent(new Event('commissionModelReady'));
     });
 
-    var subscriptionBusinessModel = database.collection('settings').doc("restaurant");
-    subscriptionBusinessModel.get().then(async function(snapshots) {
+    ecSettingsDoc("restaurant").then(async function(snapshots) {
         var subscriptionSetting = snapshots.data();
         if (subscriptionSetting.subscription_model == true) {
             subscriptionModel = true;
         }
     });
 
-    function exportData(dt, format, config) {
+    /*
+     * Excel/PDF export libraries (jszip, pdfmake + its font bundle, xlsx,
+     * jsPDF + autotable) come to roughly 1 MB over the wire. They are only
+     * ever touched by exportData() when someone clicks Export on the wallet
+     * table, yet they used to be downloaded and parsed on every dashboard
+     * page. Fetch them on demand the first time an export runs instead; the
+     * browser caches them afterwards, so later exports are instant.
+     */
+    var ecExportLibsPromise = null;
+    function ecLoadExportLibs() {
+        if (ecExportLibsPromise) return ecExportLibsPromise;
+
+        var libs = [
+            'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.1.3/jszip.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/pdfmake.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.17.1/xlsx.full.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.24/jspdf.plugin.autotable.min.js'
+        ];
+
+        // Sequential on purpose: jsPDF-autotable patches window.jspdf, and
+        // pdfmake's font bundle must land after pdfmake itself.
+        ecExportLibsPromise = libs.reduce(function (chain, src) {
+            return chain.then(function () {
+                return new Promise(function (resolve, reject) {
+                    var s = document.createElement('script');
+                    s.src = src;
+                    s.async = true;
+                    s.onload = resolve;
+                    s.onerror = function () { reject(new Error('Could not load ' + src)); };
+                    document.head.appendChild(s);
+                });
+            });
+        }, Promise.resolve()).catch(function (err) {
+            ecExportLibsPromise = null; // let the next click retry
+            throw err;
+        });
+
+        return ecExportLibsPromise;
+    }
+
+    async function exportData(dt, format, config) {
+        try {
+            await ecLoadExportLibs();
+        } catch (err) {
+            console.error('Export libraries failed to load:', err);
+            if (window.toastr) {
+                window.toastr.error('Export could not be prepared. Check your connection and try again.');
+            }
+            return;
+        }
+
         const {
             columns,
             fileName = 'Export',
@@ -734,8 +942,11 @@
 
         if(userData.vendorID){
             let vendorRef = await database.collection('vendors').doc(userData.vendorID).get();
+            // data() is undefined when the store document does not exist (a
+            // vendorID pointing at a deleted store, or a skeleton store that
+            // has not been filled in yet), which used to throw on .latitude.
             let vendorData = vendorRef.data();
-            if(vendorData.latitude && vendorData.longitude){
+            if(vendorData && vendorData.latitude && vendorData.longitude){
                 let countryName = getCookie('vendorCountryName');
                 if (!countryName) {
                     countryName = await getCountryFromLatLng(vendorData.latitude, vendorData.longitude);
@@ -918,14 +1129,68 @@
             }
         }); 
     }
-    var pageLoadedAdvertisement = 0;
-    database.collection('users').where('id', '==', vendorUserId).get().then(async function(snapshots) {
-        var userData = snapshots.docs[0].data();
-        if (userData.hasOwnProperty('vendorID') && userData.vendorID != '' && userData.vendorID != null) {
-            vendorId = userData.vendorID;
-            database.collection('advertisements').where('vendorId', "==", vendorId).onSnapshot(function(doc) {
+    // ── multi-store helpers ─────────────────────────────────────────────────
+    // Every store this account owns (vendors.author == uid): the primary
+    // pointer (users/vendorID) first, then the rest sorted by title/id so the
+    // order is stable. An employee is assigned to exactly one store. Returns []
+    // for an account that owns no store yet.
+    var ecOwnedStoreIdsCache = null;
+    async function ecOwnedStoreIds(userData) {
+        if (ecOwnedStoreIdsCache !== null) {
+            return ecOwnedStoreIdsCache;
+        }
+        var ids = [];
+        try {
+            if (authRole === 'employee') {
+                if (empVendorId) {
+                    ids = [empVendorId];
+                }
+            } else {
+                var snap = await database.collection('vendors').where('author', '==', vendorUserId).get();
+                var stores = [];
+                snap.docs.forEach(function (doc) {
+                    var data = doc.data();
+                    stores.push({id: data.id || doc.id, title: (data.title || '') + ''});
+                });
+                stores.sort(function (a, b) {
+                    var byTitle = a.title.localeCompare(b.title);
+                    return byTitle !== 0 ? byTitle : a.id.localeCompare(b.id);
+                });
+                var primary = (userData && userData.vendorID) || null;
+                if (primary) {
+                    var idx = -1;
+                    for (var n = 0; n < stores.length; n++) {
+                        if (stores[n].id === primary) { idx = n; break; }
+                    }
+                    if (idx > 0) {
+                        stores.unshift(stores.splice(idx, 1)[0]);
+                    } else if (idx < 0) {
+                        stores.unshift({id: primary, title: ''});
+                    }
+                }
+                ids = stores.map(function (s) { return s.id; });
+            }
+        } catch (e) {
+            console.error('ecOwnedStoreIds error:', e);
+        }
+        ecOwnedStoreIdsCache = ids;
+        return ids;
+    }
 
-                if (pageLoadedAdvertisement) {
+    var pageLoadedAdvertisement = {}; // first snapshot per STORE listener is skipped
+    ecUserDoc().then(async function(userData) {
+        if (!userData) return;
+        // Adverts are stored per store — listen to EVERY store this account
+        // owns, not just the primary pointer, so a notice for any store still
+        // reaches the panel.
+        var advStoreIds = await ecOwnedStoreIds(userData);
+        if (advStoreIds.length) {
+            vendorId = advStoreIds[0];
+        }
+        advStoreIds.forEach(function (advStoreId) {
+        database.collection('advertisements').where('vendorId', "==", advStoreId).onSnapshot(function(doc) {
+
+                if (pageLoadedAdvertisement[advStoreId]) {
 
                     doc.docChanges().forEach(function(change) {
                         val = change.doc.data();
@@ -967,13 +1232,11 @@
                         }
                     })
                 } else {
-                    pageLoadedAdvertisement = 1;
+                    pageLoadedAdvertisement[advStoreId] = 1;
                 }
             })
 
-        }
-
-
+        });
     });
 
     var langcount = 0;
@@ -1164,8 +1427,8 @@
     };
 
 
-    database.collection('users').where('id', '==', vendorUserId).get().then(async function(snapshot) {
-        var data = snapshot.docs[0].data();
+    ecUserDoc().then(async function(data) {
+        if (!data) return;
         if(data.role == "vendor"){
             if (commisionModel || subscriptionModel) {
                 if (data.hasOwnProperty('subscriptionPlanId') && data.subscriptionPlanId != null) {
@@ -1209,7 +1472,7 @@
         var enableEmployeeManagement = false;
 
         if (vendorUserId) {
-            database.collection('settings').doc("globalSettings").get().then(async function(
+            ecSettingsDoc("globalSettings").then(async function(
                 settingSnapshots) {
                 if (settingSnapshots.data()) {
                     var settingData = settingSnapshots.data();
@@ -1221,7 +1484,7 @@
                     }
                 }
             })    
-            database.collection('settings').doc("restaurant").get().then(function (snap) {
+            ecSettingsDoc("restaurant").then(function (snap) {
                 if (snap.exists && snap.data().isEmployeeManagement === true) {
                     enableEmployeeManagement = true;
                 }
@@ -1244,12 +1507,22 @@
             }
         })
 
-        database.collection('users').where('id', '==', vendorUserId).get().then(async function(snapshots) {
-            var userData = snapshots.docs[0].data();
+        ecUserDoc().then(async function(userData) {
+            if (!userData) return;
             var checkVendor = null;
             if (userData.hasOwnProperty('vendorID') && userData.vendorID != '' && userData.vendorID != null) {
                 vendorId = userData.vendorID;
                 checkVendor = userData.vendorID;
+            }
+            // Multi-store: the store-scoped menu must appear for ANY vendor that
+            // owns a store, even when the primary pointer is empty (legacy
+            // account or a repaired pointer).
+            if (!checkVendor && userData.role == "vendor") {
+                var ownedStoreIds = await ecOwnedStoreIds(userData);
+                if (ownedStoreIds.length) {
+                    vendorId = ownedStoreIds[0];
+                    checkVendor = ownedStoreIds[0];
+                }
             }
             var newLi = '';
             if(userData.role == "vendor"){

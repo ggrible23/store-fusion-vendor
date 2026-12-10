@@ -22,6 +22,15 @@ use Illuminate\Support\Str;
  */
 class MessagesController extends Controller
 {
+    /**
+     * Conversations returned by the inbox page and the 10s sidebar poll.
+     *
+     * The list is re-sent as JSON on every poll, so an unbounded thread count
+     * turned into an ever-growing payload ten times a minute. It matches the
+     * 200-row window already used for messages() in a single thread.
+     */
+    protected const INBOX_LIMIT = 200;
+
     public function __construct()
     {
         $this->middleware('auth');
@@ -185,10 +194,14 @@ class MessagesController extends Controller
     {
         $conversations = ChatConversation::forVendor($vendorId)
             ->orderByRaw('COALESCE(last_message_at, created_at) DESC')
+            ->limit(self::INBOX_LIMIT)
             ->get();
 
         $unreadMap = [];
 
+        // The id list is at most INBOX_LIMIT long, so the unread roll-up stays
+        // inside chat_messages_conversation_unread_index instead of growing a
+        // multi-thousand-entry IN() as the inbox fills up.
         if ($conversations->isNotEmpty()) {
             $rows = ChatMessage::whereIn('conversation_id', $conversations->pluck('id'))
                 ->where('sender_type', 'customer')

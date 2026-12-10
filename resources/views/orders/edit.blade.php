@@ -2024,10 +2024,10 @@
                 debug: false,
                 importStyle: true,
                 loadCSS: [
-                    '<?php echo asset('assets/plugins/bootstrap/css/bootstrap.min.css'); ?>',
-                    '<?php echo asset('css/style.css'); ?>',
-                    '<?php echo asset('css/icons/font-awesome/css/font-awesome.css'); ?>',
-                    '<?php echo asset('assets/plugins/toast-master/css/jquery.toast.css'); ?>',
+                    '<?php echo asset('assets/plugins/bootstrap/css/bootstrap.min.css') . '?v=' . @filemtime(public_path('assets/plugins/bootstrap/css/bootstrap.min.css')); ?>',
+                    '<?php echo asset('css/style.css') . '?v=' . @filemtime(public_path('css/style.css')); ?>',
+                    '<?php echo asset('css/icons/font-awesome/css/font-awesome.css') . '?v=' . @filemtime(public_path('css/icons/font-awesome/css/font-awesome.css')); ?>',
+                    '<?php echo asset('assets/plugins/toast-master/css/jquery.toast.css') . '?v=' . @filemtime(public_path('assets/plugins/toast-master/css/jquery.toast.css')); ?>',
                 ],
             });
         }

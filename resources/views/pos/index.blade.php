@@ -288,10 +288,26 @@
         let userRef = await refUsers.doc(selectedRestaurantId).get();
         let userData = userRef.data();        
         
-        selectedRestaurantId = userData.vendorID;
-        
-        if(userData.vendorID != null && userData.vendorID != ''){
-            const vendorSnap = await database.collection('vendors').doc(userData.vendorID).get();
+        // POS works on ONE store at a time — the account's primary/active
+        // store pointer (users/vendorID), which is the same single value the
+        // POS order documents are written with. When that pointer is empty
+        // (legacy account, or the active store was deleted elsewhere) fall
+        // back to the owner's first store instead of showing an empty POS.
+        var posStoreId = userData.vendorID || null;
+        if (!posStoreId && userData.role === 'vendor') {
+            try {
+                var ownedSnap = await database.collection('vendors').where('author', '==', selectedRestaurantId).limit(1).get();
+                if (!ownedSnap.empty) {
+                    posStoreId = ownedSnap.docs[0].data().id || ownedSnap.docs[0].id;
+                }
+            } catch (err) {
+                console.error('POS: could not resolve a store for this vendor', err);
+            }
+        }
+        selectedRestaurantId = posStoreId;
+
+        if(posStoreId){
+            const vendorSnap = await database.collection('vendors').doc(posStoreId).get();
             if (vendorSnap.exists) {
                 vendorDetails = vendorSnap.data();
                 if(packagingChargeEnable){

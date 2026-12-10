@@ -21,21 +21,43 @@ class GeocodingController extends Controller
         $key = 'geo_search_' . md5($q . '_' . $limit);
 
         $results = Cache::remember($key, 300, function () use ($q, $limit) {
-            $response = Http::withHeaders([
+            $headers = [
                 'User-Agent' => config('app.name', 'MyStore') . ' Geocoding Client',
                 'Accept' => 'application/json',
-            ])->get('https://nominatim.openstreetmap.org/search', [
+            ];
+
+            $params = [
                 'format' => 'jsonv2',
                 'addressdetails' => 1,
                 'limit' => $limit,
                 'q' => $q,
-            ]);
+                // Prefer Philippine results. Nominatim applies `countrycodes`
+                // as a country filter, so an empty first pass is retried
+                // WITHOUT it — the endpoint still answers any query.
+                'countrycodes' => 'ph',
+            ];
+
+            $response = Http::withHeaders($headers)->get('https://nominatim.openstreetmap.org/search', $params);
 
             if ($response->failed()) {
                 abort(502, 'Geocoding service unavailable');
             }
 
-            return $response->json();
+            $rows = $response->json() ?: [];
+
+            if (empty($rows)) {
+                unset($params['countrycodes']);
+
+                $response = Http::withHeaders($headers)->get('https://nominatim.openstreetmap.org/search', $params);
+
+                if ($response->failed()) {
+                    abort(502, 'Geocoding service unavailable');
+                }
+
+                $rows = $response->json() ?: [];
+            }
+
+            return $rows;
         });
 
         return response()->json($results);

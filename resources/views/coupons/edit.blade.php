@@ -101,8 +101,8 @@
 </div>
 @endsection
   @section('scripts')
-  <script src="{{ asset('js/bootstrap-datepicker.min.js') }}"></script>
-  <link href="{{ asset('css/bootstrap-datepicker.min.css') }}" rel="stylesheet">
+  <script src="{{ asset('js/bootstrap-datepicker.min.js') . '?v=' . @filemtime(public_path('js/bootstrap-datepicker.min.js')) }}"></script>
+  <link href="{{ asset('css/bootstrap-datepicker.min.css') . '?v=' . @filemtime(public_path('css/bootstrap-datepicker.min.css')) }}" rel="stylesheet">
   <script>
     var id = "{{ $id }}";
     var database = firebase.firestore();

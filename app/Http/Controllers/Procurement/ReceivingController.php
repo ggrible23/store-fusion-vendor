@@ -23,7 +23,9 @@ class ReceivingController extends ProcurementController
     public function index(Request $request)
     {
         $query = InventoryReceipt::where('vendor_id', $this->vendorId())
-            ->with(['purchaseOrder', 'items'])
+            // Only `purchaseOrder` is read by receipts/index.blade.php; loading
+            // `items` cost one extra query plus every item row per receipt.
+            ->with('purchaseOrder')
             ->latest();
 
         if ($request->filled('q')) {

@@ -8,5 +8,5 @@
 <script>window.ecLang = window.ecLang || { error: @json(trans('lang.error')) }; window.ecStrings = window.ecStrings || {};</script>
 <script src="{{ asset('js/ec-form.js') }}?v={{ filemtime(public_path('js/ec-form.js')) }}"></script>
 {{-- toastr + the guest-page bridge: inline errors → toasts, busy overlay on login / OTP / sign-up --}}
-<script src="{{ asset('js/toastr.min.js') }}"></script>
+<script src="{{ asset('js/toastr.min.js') . '?v=' . @filemtime(public_path('js/toastr.min.js')) }}"></script>
 <script src="{{ asset('js/auth-toast.js') }}?v={{ filemtime(public_path('js/auth-toast.js')) }}"></script>

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('style')
-<link href="{{ asset('css/procurement.css') }}" rel="stylesheet">
+<link href="{{ asset('css/procurement.css') . '?v=' . @filemtime(public_path('css/procurement.css')) }}" rel="stylesheet">
 @endsection
 
 @section('content')
@@ -179,7 +179,7 @@
 @endsection
 
 @section('scripts')
-<script src="{{ asset('js/procurement.js') }}"></script>
+<script src="{{ asset('js/procurement.js') . '?v=' . @filemtime(public_path('js/procurement.js')) }}"></script>
 <script type="text/javascript">
     var database = firebase.firestore();
     var vendorUserId = "{{ $vendorUserId }}";

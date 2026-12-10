@@ -88,23 +88,23 @@ foreach ($countries as $keycountry => $valuecountry) {
     </div>
 </section>
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
-<script src="{{ asset('assets/plugins/bootstrap/js/popper.min.js') }}"></script>
-<script src="{{ asset('assets/plugins/bootstrap/js/bootstrap.min.js') }}"></script>
-<script src="{{ asset('assets/plugins/select2/dist/js/select2.min.js') }}"></script>
-<script src="{{ asset('js/jquery.slimscroll.js') }}"></script>
-<script src="{{ asset('js/waves.js') }}"></script>
-<script src="{{ asset('js/sidebarmenu.js') }}"></script>
-<script src="{{ asset('assets/plugins/sticky-kit-master/dist/sticky-kit.min.js') }}"></script>
-<script src="{{ asset('assets/plugins/sparkline/jquery.sparkline.min.js') }}"></script>
-<script src="{{ asset('js/custom.min.js') }}"></script>
+<script src="{{ asset('assets/plugins/bootstrap/js/popper.min.js') . '?v=' . @filemtime(public_path('assets/plugins/bootstrap/js/popper.min.js')) }}"></script>
+<script src="{{ asset('assets/plugins/bootstrap/js/bootstrap.min.js') . '?v=' . @filemtime(public_path('assets/plugins/bootstrap/js/bootstrap.min.js')) }}"></script>
+<script src="{{ asset('assets/plugins/select2/dist/js/select2.min.js') . '?v=' . @filemtime(public_path('assets/plugins/select2/dist/js/select2.min.js')) }}"></script>
+<script src="{{ asset('js/jquery.slimscroll.js') . '?v=' . @filemtime(public_path('js/jquery.slimscroll.js')) }}"></script>
+<script src="{{ asset('js/waves.js') . '?v=' . @filemtime(public_path('js/waves.js')) }}"></script>
+<script src="{{ asset('js/sidebarmenu.js') . '?v=' . @filemtime(public_path('js/sidebarmenu.js')) }}"></script>
+<script src="{{ asset('assets/plugins/sticky-kit-master/dist/sticky-kit.min.js') . '?v=' . @filemtime(public_path('assets/plugins/sticky-kit-master/dist/sticky-kit.min.js')) }}"></script>
+<script src="{{ asset('assets/plugins/sparkline/jquery.sparkline.min.js') . '?v=' . @filemtime(public_path('assets/plugins/sparkline/jquery.sparkline.min.js')) }}"></script>
+<script src="{{ asset('js/custom.min.js') . '?v=' . @filemtime(public_path('js/custom.min.js')) }}"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="{{ asset('js/crypto-js.js') }}"></script>
-<script src="{{ asset('js/jquery.cookie.js') }}"></script>
-<script src="{{ asset('js/jquery.validate.js') }}"></script>
+<script src="{{ asset('js/crypto-js.js') . '?v=' . @filemtime(public_path('js/crypto-js.js')) }}"></script>
+<script src="{{ asset('js/jquery.cookie.js') . '?v=' . @filemtime(public_path('js/jquery.cookie.js')) }}"></script>
+<script src="{{ asset('js/jquery.validate.js') . '?v=' . @filemtime(public_path('js/jquery.validate.js')) }}"></script>
 <script src="https://unpkg.com/geofirestore/dist/geofirestore.js"></script>
 <script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>
 
@@ -372,11 +372,10 @@ foreach ($countries as $keycountry => $valuecountry) {
 
         var globalSettings = snapshot.data();
 
-        if (!globalSettings || !globalSettings.defaultCountryCode) {
-            return;
-        }
-
-        let defaultCountryCode = globalSettings.defaultCountryCode.toString().trim();
+        // No stored default — preselect the Philippines (PH).
+        let defaultCountryCode = (globalSettings && globalSettings.defaultCountryCode)
+            ? globalSettings.defaultCountryCode.toString().trim()
+            : 'PH';
         let $option = null;
 
         $option = $("#country_selector option[value='" + defaultCountryCode.toUpperCase() + "']");
@@ -384,6 +383,10 @@ foreach ($countries as $keycountry => $valuecountry) {
         if ($option.length === 0) {
             let phoneCode = defaultCountryCode.replace('+', '');
             $option = $("#country_selector option[phoneCode='" + phoneCode + "']");
+        }
+
+        if ($option.length === 0) {
+            $option = $("#country_selector option[value='PH']");
         }
 
         if ($option.length > 0) {

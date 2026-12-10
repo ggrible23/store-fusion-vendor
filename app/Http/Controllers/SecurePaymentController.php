@@ -1595,7 +1595,9 @@ class SecurePaymentController extends Controller
 
     protected function activeCurrencyCode(): string
     {
-        return strtoupper((string) (CurrencyHelper::activeCurrency()['code'] ?? 'USD')) ?: 'USD';
+        $default = strtoupper((string) config('app.default_currency', 'PHP'));
+
+        return strtoupper((string) (CurrencyHelper::activeCurrency()['code'] ?? $default)) ?: $default;
     }
 
     protected function gatewaySupports(string $id, string $currency): bool

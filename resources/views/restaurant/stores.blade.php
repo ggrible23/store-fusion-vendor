@@ -68,23 +68,23 @@
     var empVendorId = "{{ $empVendorId }}";
     var editStoreBase = "{{ route('stores.edit') }}";
     var placeholderImage = '';
-    var storeLimit = 1;          // Admin-configured max (settings/store_settings)
+    var storeLimit = 5;          // platform default (StoreService::DEFAULT_LIMIT), Admin config overrides
     var loadedStoreCount = null; // stores currently known to this page
 
     function fetchStoreLimit(authorId) {
         var globalFallback = function() {
             return database.collection('settings').doc('store_settings').get().then(function(snap) {
                 var v = snap.exists ? parseInt(snap.data().max_stores_per_vendor, 10) : NaN;
-                return (isFinite(v) && v >= 1) ? v : 1;
+                return (isFinite(v) && v >= 1) ? v : 5;
             }).catch(function() {
-                return 1;
+                return 5;
             });
         };
         if (!authorId) {
             return globalFallback().then(function(v) { storeLimit = v; return v; });
         }
         // Per-vendor override (Admin → Vendor Profile → Stores) first,
-        // then the global fallback, then the default of 1.
+        // then the global fallback, then the platform default of 5.
         return database.collection('users').doc(authorId).get().then(function(snap) {
             var v = snap.exists ? parseInt(snap.data().maxStoresAllowed, 10) : NaN;
             return (isFinite(v) && v >= 1) ? v : null;

@@ -114,8 +114,8 @@
                         $('#data-table_processing').show();
                     }
                     try{
-                        const Vendor = await getVendorId(vendorUserId);
-                        const querySnapshot = await database.collection('payouts').where('vendorID','==',Vendor).orderBy('paidDate', 'desc').get();
+                        const VendorIds = await getVendorIds(vendorUserId);
+                        const querySnapshot = await queryByVendorIds(database.collection('payouts'), 'vendorID', VendorIds, q => q.orderBy('paidDate', 'desc'));
                         if (!querySnapshot || querySnapshot.empty) {
                             console.error("No data found in Firestore.");
                                 $('#data-table_processing').hide(); // Hide loader
@@ -256,15 +256,70 @@
         }
         return html;      
     }                
-async function getVendorId(vendorUser){
-    var vendorId = '';
-    var ref;
-    await database.collection('vendors').where('author',"==",vendorUser).get().then(async function(vendorSnapshots){
-        var vendorData = vendorSnapshots.docs[0].data();    
-        vendorId = vendorData.id;
-    })
-    return vendorId;
-}
+        // ── multi-store helpers ─────────────────────────────────────────────
+        // Every store this account owns (vendors.author == uid), primary pointer
+        // first then title/id so the order is stable. A vendor with several
+        // stores sees the data of ALL of them here.
+        async function getVendorIds(vendorUser) {
+            let stores = [];
+            const role = (typeof authRole !== 'undefined' && authRole) ? authRole : 'vendor';
+            if (role === 'vendor') {
+                const snap = await database.collection('vendors').where('author', '==', vendorUser).get();
+                snap.docs.forEach(function (doc) {
+                    const data = doc.data();
+                    stores.push({id: data.id || doc.id, title: (data.title || '') + ''});
+                });
+                stores.sort(function (a, b) {
+                    const byTitle = a.title.localeCompare(b.title);
+                    return byTitle !== 0 ? byTitle : a.id.localeCompare(b.id);
+                });
+                let primary = null;
+                try {
+                    const userSnap = await database.collection('users').doc(vendorUser).get();
+                    primary = userSnap.exists ? (userSnap.data().vendorID || null) : null;
+                } catch (e) {
+                    console.error('getVendorIds: could not read user doc', e);
+                }
+                if (primary) {
+                    const idx = stores.findIndex(function (s) { return s.id === primary; });
+                    if (idx > 0) {
+                        stores.unshift(stores.splice(idx, 1)[0]);
+                    } else if (idx < 0) {
+                        stores.unshift({id: primary, title: ''});
+                    }
+                }
+            } else if (typeof empVendorId !== 'undefined' && empVendorId) {
+                stores = [{id: empVendorId, title: ''}];
+            }
+            return stores.map(function (s) { return s.id; });
+        }
+
+        // One query per store merged into a snapshot-shaped object (.docs/.empty/
+        // .size/.forEach) so every existing caller keeps working unchanged. A
+        // single-store account runs exactly one query, i.e. the previous cost.
+        async function queryByVendorIds(base, field, ids, chain) {
+            const list = (ids || []).filter(Boolean);
+            if (!list.length) {
+                return {docs: [], empty: true, size: 0, forEach: function () {}};
+            }
+            const snaps = await Promise.all(list.map(function (id) {
+                let q = base.where(field, '==', id);
+                if (typeof chain === 'function') {
+                    q = chain(q);
+                }
+                return q.get();
+            }));
+            const docs = [];
+            snaps.forEach(function (snap) {
+                snap.forEach(function (doc) { docs.push(doc); });
+            });
+            return {
+                docs: docs,
+                size: docs.length,
+                empty: docs.length === 0,
+                forEach: function (cb) { docs.forEach(cb); }
+            };
+        }
 </script>
 
 <script>

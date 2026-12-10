@@ -126,16 +126,18 @@
 
         async function loadAllRoles() {
             try {
-                const vendorId = await getVendorId(vendorUserId);
-                if (!vendorId) return;
-                const roleSnap = await database.collection('vendor_employee_roles')
-                    .where('vendorId', '==', vendorId)
-                    .get();
-                roleSnap.forEach(doc => {
+                // Employee roles are stored per store — collect them for EVERY
+                // store this account owns so role titles resolve in the table.
+                const vendorIds = await getVendorIds(vendorUserId);
+                const roleSnaps = await Promise.all(vendorIds.map(vendorId =>
+                    database.collection('vendor_employee_roles')
+                        .where('vendorId', '==', vendorId)
+                        .get()));
+                roleSnaps.forEach(roleSnap => roleSnap.forEach(doc => {
                     const data = doc.data();
                     const title = data.title?.trim() || '—';
                     roleCache[doc.id] = title;
-                });
+                }));
             } catch (e) {
                 console.error("Failed to load roles:", e);
             }
@@ -188,8 +190,8 @@
                     }
                     try {
 
-                        const Vendor = await getVendorId(vendorUserId);
-                        const querySnapshot = await ref.where('vendorID', "==", Vendor).get();
+                        const VendorIds = await getVendorIds(vendorUserId);
+                        const querySnapshot = await queryByVendorIds(ref, 'vendorID', VendorIds);
                         if (!querySnapshot || querySnapshot.empty) {
                             $('#data-table_processing').hide(); // Hide loader
                             callback({
@@ -408,26 +410,69 @@
             });
         }
         
-       async function getVendorId(vendorUser) {            
-            let vendorId = "";
-            try {
-                let query;
-                if (authRole === 'vendor') {
-                    query = database.collection('vendors').where('author', '==', vendorUser);
-                } else {
-                    query = database.collection('vendors').where('id', '==', empVendorId);
-                }
-                const snap = await query.limit(1).get();                
-                if (!snap.empty) {
-                    vendorId = snap.docs[0].data().id;
-                } else {
-                    console.warn("No vendor found for this user/role");
-                }
-            } catch (e) {
-                console.error("getVendorId error:", e);
-            }
-            return vendorId;
-        }
+       // ── multi-store helpers ───────────────────────────────────────────────
+       // Every store this account owns (vendors.author == uid), primary pointer
+       // first then title/id — employees of every store show up in one table.
+       async function getVendorIds(vendorUser) {
+           let stores = [];
+           const role = (typeof authRole !== 'undefined' && authRole) ? authRole : 'vendor';
+           if (role === 'vendor') {
+               const snap = await database.collection('vendors').where('author', '==', vendorUser).get();
+               snap.docs.forEach(function (doc) {
+                   const data = doc.data();
+                   stores.push({id: data.id || doc.id, title: (data.title || '') + ''});
+               });
+               stores.sort(function (a, b) {
+                   const byTitle = a.title.localeCompare(b.title);
+                   return byTitle !== 0 ? byTitle : a.id.localeCompare(b.id);
+               });
+               let primary = null;
+               try {
+                   const userSnap = await database.collection('users').doc(vendorUser).get();
+                   primary = userSnap.exists ? (userSnap.data().vendorID || null) : null;
+               } catch (e) {
+                   console.error('getVendorIds: could not read user doc', e);
+               }
+               if (primary) {
+                   const idx = stores.findIndex(function (s) { return s.id === primary; });
+                   if (idx > 0) {
+                       stores.unshift(stores.splice(idx, 1)[0]);
+                   } else if (idx < 0) {
+                       stores.unshift({id: primary, title: ''});
+                   }
+               }
+           } else if (typeof empVendorId !== 'undefined' && empVendorId) {
+               stores = [{id: empVendorId, title: ''}];
+           }
+           return stores.map(function (s) { return s.id; });
+       }
+
+       // One query per store merged into a snapshot-shaped object (.docs/.empty/
+       // .size/.forEach) so every existing caller keeps working. One store = one
+       // query, i.e. exactly the previous cost.
+       async function queryByVendorIds(base, field, ids, chain) {
+           const list = (ids || []).filter(Boolean);
+           if (!list.length) {
+               return {docs: [], empty: true, size: 0, forEach: function () {}};
+           }
+           const snaps = await Promise.all(list.map(function (id) {
+               let q = base.where(field, '==', id);
+               if (typeof chain === 'function') {
+                   q = chain(q);
+               }
+               return q.get();
+           }));
+           const docs = [];
+           snaps.forEach(function (snap) {
+               snap.forEach(function (doc) { docs.push(doc); });
+           });
+           return {
+               docs: docs,
+               size: docs.length,
+               empty: docs.length === 0,
+               forEach: function (cb) { docs.forEach(cb); }
+           };
+       }
         
         $(document).on("click", "input[name='isActive']", function(e) {
             var ischeck = $(this).is(':checked');

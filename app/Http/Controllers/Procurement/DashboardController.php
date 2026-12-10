@@ -71,26 +71,47 @@ class DashboardController extends ProcurementController
     {
         $vendorId = $this->vendorId();
 
-        $from = $request->input('from') ?: now()->subDays(30)->format('Y-m-d');
-        $to = $request->input('to') ?: now()->format('Y-m-d');
+        /*
+         * Date filters have to stay sargable. whereDate() compiles to
+         * DATE(created_at) >= ?, which hides created_at from the optimizer and
+         * forces a full range scan of the vendor's rows on every report load —
+         * it also defeated procurement_transactions_vendor_created_index.
+         *
+         * For validated Y-m-d input these bounds are exactly equivalent to
+         * whereDate()'s semantics: >= start of $from, and < start of the day
+         * after $to (i.e. DATE(x) <= $to). Input is validated first so a
+         * malformed query string can never reach strtotime().
+         */
+        $from = $this->dayInput($request->input('from'), now()->subDays(30)->format('Y-m-d'));
+        $to = $this->dayInput($request->input('to'), now()->format('Y-m-d'));
+        $fromBound = $from . ' 00:00:00';
+        $toBound = date('Y-m-d', strtotime($to . ' +1 day')) . ' 00:00:00';
+
         $supplierId = $request->input('supplier_id');
 
         $orders = PurchaseOrder::where('vendor_id', $vendorId)
-            ->whereDate('created_at', '>=', $from)
-            ->whereDate('created_at', '<=', $to)
+            ->where('created_at', '>=', $fromBound)
+            ->where('created_at', '<', $toBound)
             ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId));
 
-        $summary = [
-            'orders'        => (clone $orders)->count(),
-            'ordered_value' => round((float) (clone $orders)->whereNotIn('status', [PurchaseOrder::STATUS_CANCELLED])->sum('total_amount'), 2),
-            'completed'     => (clone $orders)->where('status', PurchaseOrder::STATUS_COMPLETED)->count(),
-            'cancelled'     => (clone $orders)->where('status', PurchaseOrder::STATUS_CANCELLED)->count(),
-        ];
-
+        /*
+         * One GROUP BY supplies every order KPI. These used to be four extra
+         * count()/sum() passes over the same rows (total count, ordered value,
+         * completed, cancelled) before the breakdown was even computed.
+         */
         $statusBreakdown = (clone $orders)
             ->select('status', DB::raw('COUNT(*) as total'), DB::raw('COALESCE(SUM(total_amount), 0) as amount'))
             ->groupBy('status')
             ->get();
+
+        $summary = [
+            'orders'        => (int) $statusBreakdown->sum('total'),
+            'ordered_value' => round((float) $statusBreakdown
+                ->where('status', '!=', PurchaseOrder::STATUS_CANCELLED)
+                ->sum('amount'), 2),
+            'completed'     => (int) ($statusBreakdown->firstWhere('status', PurchaseOrder::STATUS_COMPLETED)->total ?? 0),
+            'cancelled'     => (int) ($statusBreakdown->firstWhere('status', PurchaseOrder::STATUS_CANCELLED)->total ?? 0),
+        ];
 
         $supplierSpend = (clone $orders)
             ->select('supplier_name', DB::raw('COUNT(*) as total'), DB::raw('COALESCE(SUM(total_amount), 0) as amount'))
@@ -101,16 +122,16 @@ class DashboardController extends ProcurementController
             ->get();
 
         $receivedValue = InventoryReceipt::where('vendor_id', $vendorId)
-            ->whereDate('received_at', '>=', $from)
-            ->whereDate('received_at', '<=', $to)
+            ->where('received_at', '>=', $fromBound)
+            ->where('received_at', '<', $toBound)
             ->when($supplierId, function ($q) use ($supplierId) {
                 $q->whereHas('purchaseOrder', fn ($o) => $o->where('supplier_id', $supplierId));
             });
         $summary['received_value'] = round((float) (clone $receivedValue)->sum('total_amount'), 2);
 
         $transactions = ProcurementTransaction::where('vendor_id', $vendorId)
-            ->whereDate('created_at', '>=', $from)
-            ->whereDate('created_at', '<=', $to)
+            ->where('created_at', '>=', $fromBound)
+            ->where('created_at', '<', $toBound)
             ->when($supplierId, function ($q) use ($supplierId) {
                 $q->where(function ($qq) use ($supplierId) {
                     $qq->where('reference_type', 'purchase_order')
@@ -136,5 +157,21 @@ class DashboardController extends ProcurementController
             'supplierId',
             'statusLabels'
         ));
+    }
+
+    /**
+     * Accept a strict Y-m-d query value, otherwise fall back to the default.
+     *
+     * The range bounds are built with strtotime(), so the value is validated
+     * with DateTime::createFromFormat() first — anything else (a missing
+     * parameter, a hand-edited URL) silently becomes the default instead of
+     * producing an impossible bound.
+     */
+    protected function dayInput(mixed $value, string $default): string
+    {
+        $value = (string) $value;
+        $parsed = \DateTime::createFromFormat('Y-m-d', $value);
+
+        return ($parsed !== false && $parsed->format('Y-m-d') === $value) ? $value : $default;
     }
 }

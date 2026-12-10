@@ -45,9 +45,18 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
     ];
 
+    /**
+     * The Firestore uuid this panel account is a login mapping for.
+     *
+     * ASSUMPTION: vendor_users holds ONE row per Laravel account (it maps a
+     * login to a single Firestore identity — it is NOT the store list; stores
+     * live in `vendors.author` and a vendor may own several). If a legacy
+     * account ever has more than one row we take the oldest, so the answer is
+     * deterministic instead of whichever row the DB happened to return first.
+     */
     public function getvendorId(){
 
-        $exist = VendorUsers::where('user_id',Auth::user()->id)->first();
+        $exist = VendorUsers::where('user_id',Auth::user()->id)->orderBy('id')->first();
         if($exist){
             return $exist->uuid;
         }else{

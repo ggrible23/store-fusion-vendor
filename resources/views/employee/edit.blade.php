@@ -191,21 +191,22 @@
                         database.collection('settings').doc("globalSettings").get()
                             .then(function(snapshot) {
                                 let settings = snapshot.data();
-                                if (!settings || !settings.defaultCountryCode) return;
-
-                                let defaultCode = settings.defaultCountryCode.toString().trim();
+                                // No stored default — preselect the Philippines (PH).
+                                let defaultCode = (settings && settings.defaultCountryCode)
+                                    ? settings.defaultCountryCode.toString().trim()
+                                    : 'PH';
+                                let $countryOpt = $("#country_selector option[value='" + defaultCode.toUpperCase() + "']");
 
                                 // ISO first
-                                if ($("#country_selector option[value='" + defaultCode.toUpperCase() + "']").length > 0) {
-                                    $("#country_selector").val(defaultCode.toUpperCase()).trigger('change');
+                                if ($countryOpt.length === 0) {
+                                    $countryOpt = $("#country_selector option[phoneCode='" + defaultCode.replace('+', '') + "']");
                                 }
-                                // phone fallback
-                                else {
-                                    let phoneCode = defaultCode.replace('+', '');
-                                    let $opt = $("#country_selector option[phoneCode='" + phoneCode + "']");
-                                    if ($opt.length > 0) {
-                                        $("#country_selector").val($opt.val()).trigger('change');
-                                    }
+                                // Philippines as the last resort
+                                if ($countryOpt.length === 0) {
+                                    $countryOpt = $("#country_selector option[value='PH']");
+                                }
+                                if ($countryOpt.length > 0) {
+                                    $("#country_selector").val($countryOpt.val()).trigger('change');
                                 }
                             })
                             .catch(function(error) {

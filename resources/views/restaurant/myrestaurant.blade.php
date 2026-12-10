@@ -867,8 +867,8 @@
                 }
                 // Edit: load the REQUESTED store, but only when it belongs to
                 // the employee's own vendor (data isolation).
-                database.collection('vendors').where('id', "==", empVendorId).get().then(function(assignedSnapshots) {
-                    var assigned = assignedSnapshots && assignedSnapshots.docs && assignedSnapshots.docs.length > 0 && assignedSnapshots.docs[0].data() ? assignedSnapshots.docs[0].data() : '';
+                database.collection('vendors').doc(empVendorId).get().then(function(assignedSnapshots) {
+                    var assigned = assignedSnapshots && assignedSnapshots.exists ? assignedSnapshots.data() : '';
                     if (!assigned || !assigned.author) {
                         $("#noPermissionMsg").show();
                         return;
@@ -1039,7 +1039,7 @@
             }
             vendorId = data;
             id = vendorId;
-            var ref = database.collection('vendors').where("id", "==", vendorId);
+            var ref = database.collection('vendors').doc(vendorId);
             $(document).ready(function() {
                 jQuery("#data-table_processing").show();
                 $(document).on("click", ".remove-btn", function() {
@@ -1060,15 +1060,15 @@
                         new_added_restaurant_photos_filename.splice(index, 1);
                     }
                 });
-                ref.get().then(async function(snapshots) {
-                    if (!snapshots.docs || !snapshots.docs.length) {
+                ref.get().then(async function(storeSnapshot) {
+                    if (!storeSnapshot || !storeSnapshot.exists) {
                         $("#noPermissionMsg").show();
                         $(".save_restaurant_btn").prop('disabled', true);
                         jQuery("#data-table_processing").hide();
                         return;
                     }
                     try {
-                        var restaurant = snapshots.docs[0].data();
+                        var restaurant = storeSnapshot.data();
                         if (authRole == 'vendor' && restaurant.author && restaurant.author != vendorUserId) {
                             $("#noPermissionMsg").show();
                             $(".save_restaurant_btn").prop('disabled', true);
@@ -2179,8 +2179,8 @@
                 }
                 // Edit: only the requested store, and only when it belongs to
                 // the employee's own vendor (data isolation).
-                await database.collection('vendors').where('id', "==", empVendorId).get().then(async function(vendorSnapshots) {
-                    var assigned = vendorSnapshots && vendorSnapshots.docs && vendorSnapshots.docs.length > 0 && vendorSnapshots.docs[0].data() ? vendorSnapshots.docs[0].data() : '';
+                await database.collection('vendors').doc(empVendorId).get().then(async function(vendorSnapshots) {
+                    var assigned = vendorSnapshots && vendorSnapshots.exists ? vendorSnapshots.data() : '';
                     if (!assigned || !assigned.author) {
                         vendorId = false;
                         return;

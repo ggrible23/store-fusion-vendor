@@ -85,7 +85,7 @@ foreach ($countries as $keycountry => $valuecountry) {
     crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9-1/crypto-js.js"></script>
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
-<script src="{{ asset('assets/plugins/select2/dist/js/select2.min.js') }}"></script>
+<script src="{{ asset('assets/plugins/select2/dist/js/select2.min.js') . '?v=' . @filemtime(public_path('assets/plugins/select2/dist/js/select2.min.js')) }}"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
@@ -93,9 +93,9 @@ foreach ($countries as $keycountry => $valuecountry) {
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://unpkg.com/geofirestore/dist/geofirestore.js"></script>
 <script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>
-<script src="{{ asset('js/crypto-js.js') }}"></script>
-<script src="{{ asset('js/jquery.cookie.js') }}"></script>
-<script src="{{ asset('js/jquery.validate.js') }}"></script>
+<script src="{{ asset('js/crypto-js.js') . '?v=' . @filemtime(public_path('js/crypto-js.js')) }}"></script>
+<script src="{{ asset('js/jquery.cookie.js') . '?v=' . @filemtime(public_path('js/jquery.cookie.js')) }}"></script>
+<script src="{{ asset('js/jquery.validate.js') . '?v=' . @filemtime(public_path('js/jquery.validate.js')) }}"></script>
 <script>
     document.querySelector('.user_phone').addEventListener('input', function(e) {
         this.value = this.value.replace(/[^0-9]/g, '');
@@ -386,11 +386,10 @@ foreach ($countries as $keycountry => $valuecountry) {
 			if (globalSettings.appLogo) { $('.dark-logo').attr('src', globalSettings.appLogo); }
 		}
 
-		if (!globalSettings || !globalSettings.defaultCountryCode) {
-			return;
-		}
-
-		let defaultCountryCode = globalSettings.defaultCountryCode.toString().trim();
+		// No stored default — preselect the Philippines (PH).
+		let defaultCountryCode = (globalSettings && globalSettings.defaultCountryCode)
+			? globalSettings.defaultCountryCode.toString().trim()
+			: 'PH';
 		let $option = null;
 
 		$option = $("#country_selector option[value='" + defaultCountryCode.toUpperCase() + "']");
@@ -398,6 +397,10 @@ foreach ($countries as $keycountry => $valuecountry) {
 		if ($option.length === 0) {
 			let phoneCode = defaultCountryCode.replace('+', '');
 			$option = $("#country_selector option[phoneCode='" + phoneCode + "']");
+		}
+
+		if ($option.length === 0) {
+			$option = $("#country_selector option[value='PH']");
 		}
 
 		if ($option.length > 0) {

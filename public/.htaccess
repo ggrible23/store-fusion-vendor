@@ -1,8 +1,36 @@
 <IfModule mod_headers.c>
-    Header set Cache-Control "no-cache, private"
-    #Header set Pragma "no-cache"
-    #Header set Expires 0
+    # ── Caching policy ────────────────────────────────────────────────────────
+    # This used to be a blanket `Header set Cache-Control "no-cache, private"`
+    # over every response, so the browser re-validated all ~60 stylesheets,
+    # scripts, fonts and images on each dashboard navigation instead of reusing
+    # the copies it already had.
+    #
+    # Every local css/js URL in the views now carries a ?v=<filemtime> cache
+    # buster, so pinning them cannot serve a stale file after an edit — a save
+    # changes the mtime, which changes the URL. Images and icon fonts are
+    # versioned less aggressively, so they get a shorter lifetime instead.
+    <FilesMatch "\.(css|js|mjs)$">
+        Header set Cache-Control "public, max-age=31536000"
+    </FilesMatch>
+
+    <FilesMatch "\.(png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|otf|mp4|webm|pdf)$">
+        Header set Cache-Control "public, max-age=604800"
+    </FilesMatch>
+
+    # Anything else that reaches this file is the front controller: dynamic
+    # pages must always be revalidated so users never see a stale dashboard.
+    <Files "index.php">
+        Header set Cache-Control "no-cache, private"
+    </Files>
 </IfModule>
+
+# style.css alone is ~450 KB and the layout ships ~600 KB of JS; compressed
+# transfer is the single biggest first-visit saving available. Skipped silently
+# when the module is not enabled (it is enabled by default in production LAMP).
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes

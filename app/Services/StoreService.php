@@ -12,9 +12,14 @@ use Illuminate\Support\Str;
  *
  * Stores live in Firestore (`vendors`, ownership = `author`), and the Admin
  * controls how many a vendor may own via
- * `settings/store_settings.max_stores_per_vendor` (default 1 = the historical
- * single-store behaviour). The limit is read fresh on every attempt, so Admin
- * changes apply immediately without vendors touching existing stores.
+ * `settings/store_settings.max_stores_per_vendor` (fallback DEFAULT_LIMIT = 5
+ * when nothing is configured). The limit is read fresh on every attempt, so
+ * Admin changes apply immediately without vendors touching existing stores.
+ *
+ * PRECEDENCE (highest first) — every step clamps to MIN_LIMIT..MAX_LIMIT:
+ *   1. users/{author}.maxStoresAllowed        (per-vendor Admin override)
+ *   2. settings/store_settings.max_stores_per_vendor (global Admin value)
+ *   3. StoreService::DEFAULT_LIMIT (5)
  *
  * The count+create pair runs under a MySQL named lock keyed by the owning
  * author, so two simultaneous "create store" requests can never both pass the
@@ -31,8 +36,15 @@ class StoreService
     /** Per-vendor override on the vendor's Firestore user document. */
     public const VENDOR_LIMIT_FIELD = 'maxStoresAllowed';
 
-    /** Default (and minimum) — preserves existing single-store behaviour. */
-    public const DEFAULT_LIMIT = 1;
+    /**
+     * Cap used when NO configured value exists (missing/invalid settings doc
+     * and no per-vendor override). Multi-store is the platform default, so a
+     * fresh vendor may own several stores without any Admin action.
+     */
+    public const DEFAULT_LIMIT = 5;
+
+    /** Hard floor — an Admin-configured value can never go below one store. */
+    public const MIN_LIMIT = 1;
 
     /** Sanity ceiling so a typo can never lock every vendor out forever. */
     public const MAX_LIMIT = 100;
@@ -42,7 +54,7 @@ class StoreService
 
     /**
      * Admin-configured maximum stores per vendor (the GLOBAL fallback value).
-     * Missing/invalid document → DEFAULT_LIMIT (1).
+     * Missing/invalid document → DEFAULT_LIMIT (5).
      */
     public static function maxStores(): int
     {
@@ -62,7 +74,7 @@ class StoreService
      * `users/{author}.maxStoresAllowed` (set by the Admin on the Vendor
      * Profile → Stores tab) wins; otherwise the global
      * `settings/store_settings.max_stores_per_vendor` fallback applies;
-     * otherwise the default of 1. Every step clamps to 1..MAX_LIMIT.
+     * otherwise DEFAULT_LIMIT (5). Every step clamps to MIN_LIMIT..MAX_LIMIT.
      */
     public static function maxStoresFor(string $author): int
     {
@@ -86,14 +98,18 @@ class StoreService
         return self::maxStores();
     }
 
-    /** Positive-integer clamp shared by every path (1 .. MAX_LIMIT). */
+    /**
+     * Positive-integer clamp shared by every path (MIN_LIMIT .. MAX_LIMIT).
+     * A missing/unusable value falls back to DEFAULT_LIMIT (5) rather than
+     * silently downgrading the platform back to one store per vendor.
+     */
     protected static function clamp(mixed $value): int
     {
         if (! is_numeric($value)) {
             return self::DEFAULT_LIMIT;
         }
 
-        return max(self::DEFAULT_LIMIT, min(self::MAX_LIMIT, (int) $value));
+        return max(self::MIN_LIMIT, min(self::MAX_LIMIT, (int) $value));
     }
 
     /**

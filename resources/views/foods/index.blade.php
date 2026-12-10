@@ -211,8 +211,9 @@
                     $('#data-table_processing').show();
                 }
                 try {
-                    const Vendor = await getVendorId(vendorUserId);
-                    const querySnapshot = await ref.where('vendorID', "==", Vendor).get();
+                    const VendorIds = await getVendorIds(vendorUserId);
+                    await applyFoodLimitNote(VendorIds);
+                    const querySnapshot = await queryByVendorIds(ref, 'vendorID', VendorIds);
                     if (!querySnapshot || querySnapshot.empty) {
                         console.error("No data found in Firestore.");
                         $('#data-table_processing').hide(); // Hide loader
@@ -522,53 +523,112 @@
         window.location.reload();
     });
     
-    async function getVendorId(vendorUser) {
-
-        let vendorId = '';
-        let vendorData = null;
-        let itemLimit = null;
-
-        let vendorQuery;
-        if (authRole === 'vendor') {
-            vendorQuery = await database.collection('vendors').where('author', '==', vendorUser).get();
-        } else {
-            vendorQuery = await database.collection('vendors').where('id', '==', empVendorId).get();
-        }
-        if (vendorQuery.empty) {
-            console.error('Vendor not found');
-            return '';
-        }
-
-        vendorData = vendorQuery.docs[0].data();
-        vendorId = vendorData.id;
-
-        //Check subscription model
-        const subscriptionSnap = await database.collection('settings').doc('restaurant').get();
-        const subscriptionSetting = subscriptionSnap.data();
-        const subscriptionModel = subscriptionSetting?.subscription_model === true;
-
-        if (subscriptionModel && vendorData.subscription_plan && vendorData.subscription_plan.itemLimit ) {
-            itemLimit = vendorData.subscription_plan.itemLimit;
-            if (itemLimit !== '-1') {
-                $('.food-limit-note').html(
-                    `{{ trans('lang.note') }} :
-                    {{ trans('lang.your_food_limit_is') }} ${itemLimit}
-                    {{ trans('lang.so_only_first') }} ${itemLimit}
-                    {{ trans('lang.foods_will_visible_to_customer') }}`
-                );
+    // ── multi-store helpers ─────────────────────────────────────────────────
+    // Every store this account owns (vendors.author == uid), primary pointer
+    // first then title/id so the order is stable. A vendor with several stores
+    // gets ALL of their products in the table below.
+    async function getVendorIds(vendorUser) {
+        let stores = [];
+        const role = (typeof authRole !== 'undefined' && authRole) ? authRole : 'vendor';
+        if (role === 'vendor') {
+            const snap = await database.collection('vendors').where('author', '==', vendorUser).get();
+            snap.docs.forEach(function (doc) {
+                const data = doc.data();
+                stores.push({id: data.id || doc.id, title: (data.title || '') + ''});
+            });
+            stores.sort(function (a, b) {
+                const byTitle = a.title.localeCompare(b.title);
+                return byTitle !== 0 ? byTitle : a.id.localeCompare(b.id);
+            });
+            let primary = null;
+            try {
+                const userSnap = await database.collection('users').doc(vendorUser).get();
+                primary = userSnap.exists ? (userSnap.data().vendorID || null) : null;
+            } catch (e) {
+                console.error('getVendorIds: could not read user doc', e);
             }
-        }
-
-        let countryName = getCookie('vendorCountryName') ?? '';
-        if(globalTaxScope == "product" && countryName){
-            const taxSnapshots = await database.collection('tax').where('enable', '==', true).where('scope', '==', 'product').where('country', '==', countryName).get();
-            if (taxSnapshots.docs.length > 0) {
-                window.taxSnapshots = taxSnapshots;
-                $('#assign-tax-container').removeClass('d-none');
+            if (primary) {
+                const idx = stores.findIndex(function (s) { return s.id === primary; });
+                if (idx > 0) {
+                    stores.unshift(stores.splice(idx, 1)[0]);
+                } else if (idx < 0) {
+                    stores.unshift({id: primary, title: ''});
+                }
             }
+        } else if (typeof empVendorId !== 'undefined' && empVendorId) {
+            stores = [{id: empVendorId, title: ''}];
         }
+        return stores.map(function (s) { return s.id; });
+    }
 
-        return vendorId;
+    // One query per store merged into a snapshot-shaped object (.docs/.empty/
+    // .size/.forEach) so every existing caller keeps working. One store = one
+    // query, i.e. exactly the previous cost.
+    async function queryByVendorIds(base, field, ids, chain) {
+        const list = (ids || []).filter(Boolean);
+        if (!list.length) {
+            return {docs: [], empty: true, size: 0, forEach: function () {}};
+        }
+        const snaps = await Promise.all(list.map(function (id) {
+            let q = base.where(field, '==', id);
+            if (typeof chain === 'function') {
+                q = chain(q);
+            }
+            return q.get();
+        }));
+        const docs = [];
+        snaps.forEach(function (snap) {
+            snap.forEach(function (doc) { docs.push(doc); });
+        });
+        return {
+            docs: docs,
+            size: docs.length,
+            empty: docs.length === 0,
+            forEach: function (cb) { docs.forEach(cb); }
+        };
+    }
+
+    // Subscription item limit + product-tax note. Both describe the STORE the
+    // owner is working in, so they are read once for the primary store (first
+    // fallback) instead of once per store on every table redraw.
+    var foodLimitNoteLoaded = false;
+    async function applyFoodLimitNote(vendorIds) {
+        if (foodLimitNoteLoaded || !vendorIds || !vendorIds.length) {
+            return;
+        }
+        foodLimitNoteLoaded = true;
+        try {
+            const vendorSnap = await database.collection('vendors').doc(vendorIds[0]).get();
+            const vendorData = vendorSnap.exists ? vendorSnap.data() : null;
+
+            const subscriptionSnap = await database.collection('settings').doc('restaurant').get();
+            const subscriptionSetting = subscriptionSnap.data();
+            const subscriptionModel = subscriptionSetting?.subscription_model === true;
+
+            if (subscriptionModel && vendorData && vendorData.subscription_plan && vendorData.subscription_plan.itemLimit) {
+                const itemLimit = vendorData.subscription_plan.itemLimit;
+                if (itemLimit !== '-1') {
+                    $('.food-limit-note').html(
+                        `{{ trans('lang.note') }} :
+                        {{ trans('lang.your_food_limit_is') }} ${itemLimit}
+                        {{ trans('lang.so_only_first') }} ${itemLimit}
+                        {{ trans('lang.foods_will_visible_to_customer') }}`
+                    );
+                }
+            }
+
+            let countryName = getCookie('vendorCountryName') ?? '';
+            if (globalTaxScope == "product" && countryName) {
+                const taxSnapshots = await database.collection('tax').where('enable', '==', true).where('scope', '==', 'product').where('country', '==', countryName).get();
+                if (taxSnapshots.docs.length > 0) {
+                    window.taxSnapshots = taxSnapshots;
+                    $('#assign-tax-container').removeClass('d-none');
+                }
+            }
+        } catch (e) {
+            console.error('applyFoodLimitNote error:', e);
+            foodLimitNoteLoaded = false;
+        }
     }
 
     $('#assign-taxes-btn').on('click', async function() {
